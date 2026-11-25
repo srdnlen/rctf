@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   changes:
-    runs-on: ubuntu-24.04
+    runs-on: self-hosted
     permissions:
       contents: read
       pull-requests: read
@@ -80,6 +80,10 @@ jobs:
     with:
       image-name: ${{ github.repository }}${{ matrix.suffix }}
       dockerfile: ${{ matrix.dockerfile }}
+      platforms-matrix: |
+        [
+          {"platform": "linux/amd64", "runner": "self-hosted"},
+        ]
       push: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
       enabled: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || ((github.event_name == 'push' || github.event_name == 'pull_request') && (needs.changes.outputs.shared == 'true' || needs.changes.outputs[matrix.key] == 'true')) }}
     permissions:

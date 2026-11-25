@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   collect:
-    runs-on: ubuntu-24.04
+    runs-on: self-hosted
     outputs:
       valid: ${{ steps.collect.outputs.valid }}
     steps:
@@ -45,7 +45,7 @@ jobs:
 
   cleanup:
     needs: collect
-    runs-on: ubuntu-24.04
+    runs-on: self-hosted
     strategy:
       fail-fast: false
       matrix:

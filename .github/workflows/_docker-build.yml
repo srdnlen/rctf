@@ -142,7 +142,7 @@ jobs:
 
   merge:
     if: inputs.enabled && inputs.push
-    runs-on: ubuntu-24.04
+    runs-on: self-hosted
     needs: build
 
     steps:
