@@ -6,6 +6,8 @@ import {
   useSelfUserGraph,
 } from '$lib/query/leaderboard'
 import { useCurrentUser } from '$lib/query/user'
+import { getCompetitionMode } from '$lib/utils/competition-mode'
+import { CompetitionMode } from '@rctf/types'
 import type { SortMode } from '../leaderboard/url-params'
 import {
   getBloodIndex,
@@ -32,12 +34,16 @@ interface ScoresDataConfig {
 }
 
 export function createScoresData(config: ScoresDataConfig) {
-  const leaderboardQuery = useLeaderboardWithGraph(() => ({
-    division: config.division(),
-    search: config.search(),
-    challenge: config.focusedChallengeId() ?? undefined,
-  }))
-  const challengesQuery = useLeaderboardChallenges()
+  const mode = getCompetitionMode()
+  const leaderboardQuery = useLeaderboardWithGraph(
+    () => ({
+      division: config.division(),
+      search: config.search(),
+      challenge: config.focusedChallengeId() ?? undefined,
+    }),
+    () => mode
+  )
+  const challengesQuery = useLeaderboardChallenges(() => mode)
   const userQuery = useCurrentUser()
 
   const merged = $derived(
@@ -46,7 +52,17 @@ export function createScoresData(config: ScoresDataConfig) {
   const rawEntries = $derived(merged.leaderboard)
   const allGraphData = $derived(merged.graph)
   const total = $derived(merged.total)
-  const currentUser = $derived(userQuery.data)
+  // Non-jeopardy boards show the user's standing in that mode.
+  const currentUser = $derived.by(() => {
+    const user = userQuery.data
+    if (!user || mode === CompetitionMode.JEOPARDY) return user
+    const standing = user.modes[mode] ?? {
+      score: 0,
+      globalPlace: null,
+      divisionPlace: null,
+    }
+    return { ...user, ...standing }
+  })
   const currentUserId = $derived(currentUser?.id ?? null)
   const challengesData = $derived(challengesQuery.data ?? {})
   const entries = $derived(
@@ -58,7 +74,9 @@ export function createScoresData(config: ScoresDataConfig) {
       config.showSelfContext() && currentUser?.globalPlace
         ? currentUser.globalPlace
         : null,
-    () => currentUser?.id ?? null
+    () => currentUser?.id ?? null,
+    undefined,
+    () => mode
   )
 
   const challengesByCategory = $derived(getChallengesByCategory(challengesData))

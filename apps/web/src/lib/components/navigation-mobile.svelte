@@ -13,6 +13,8 @@
     IconGear,
     IconGlobeHemisphereWest,
     IconHouse,
+    IconStar,
+    IconTree,
     IconMenu2,
     IconSignIn,
     IconSignOut,
@@ -47,6 +49,8 @@
   )
   const isAdmin = $derived(hasAnyPermission(user, ADMIN_PANEL_PERMISSIONS))
 
+  const adventEnabled = $derived(clientConfig?.modes.advent.enabled ?? false)
+
   const lightLogo = $derived(clientConfig?.logoLightUrl || wordmarkLight)
   const darkLogo = $derived(clientConfig?.logoDarkUrl || wordmarkDark)
 
@@ -78,6 +82,20 @@
         label: 'Scoreboard',
         icon: IconGlobeHemisphereWest,
         show: true,
+      },
+      {
+        href: '/advent/calendar',
+        activePath: '/advent/calendar',
+        label: 'Advent of Cyber',
+        icon: IconTree,
+        show: adventEnabled,
+      },
+      {
+        href: '/advent/scores',
+        activePath: '/advent/scores',
+        label: 'Advent scoreboard',
+        icon: IconStar,
+        show: adventEnabled,
       },
       {
         href: '/profile',

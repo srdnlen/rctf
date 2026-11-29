@@ -2,19 +2,29 @@ import { config } from '@rctf/config'
 import type { DatabaseClient } from '@rctf/db'
 import { challenges, scoreEvents, users } from '@rctf/db'
 import { and, asc, eq, gte, inArray, sql } from 'drizzle-orm'
+import { CompetitionMode } from '@rctf/types'
 import { inJsonbArray } from '../lib/db-bulk'
-import { challengeIsPublicSql } from '../services/challenge-queries'
-import { getCompetitionTiming } from '../services/settings'
+import {
+  challengeIsPublicSql,
+  challengeModeSql,
+} from '../services/challenge-queries'
+import { getModeTiming } from '../services/settings'
 import type { TypedRedis } from './scripts'
 
-const keyGraphUpdate = 'graph-update'
-const keyGraphData = 'graph-data'
-const keyGraphCursor = 'graph-cursor'
-const keyGraphFingerprint = 'graph-fingerprint'
-const keyGraphSource = 'graph-source'
+// Jeopardy keeps the original unprefixed keys; other modes are namespaced.
+const graphKeys = (mode: CompetitionMode) => {
+  const prefix = mode === CompetitionMode.JEOPARDY ? '' : `${mode}:`
+  return {
+    update: `${prefix}graph-update`,
+    data: `${prefix}graph-data`,
+    cursor: `${prefix}graph-cursor`,
+    fingerprint: `${prefix}graph-fingerprint`,
+    source: `${prefix}graph-source`,
+    dynamicGraph: `${prefix}dynamic-graph`,
+  }
+}
 const graphSourceEvents = 'events'
 const graphSourceSamples = 'samples'
-const keyDynamicGraph = 'dynamic-graph'
 const keyDynamicFeedVersion = 'dynamic-feed-version'
 const dynamicGraphCacheTtlSeconds = 60
 
@@ -67,10 +77,41 @@ export type CalculatedLeaderboard = {
   samples: Array<Sample>
 }
 
+// Per-mode rank columns on `users`; jeopardy uses the original ones.
+export const rankColumns = {
+  [CompetitionMode.JEOPARDY]: {
+    score: users.score,
+    globalRank: users.globalRank,
+    divisionRank: users.divisionRank,
+    lastSolveAt: users.lastSolveAt,
+    lastTiebreakSolveAt: users.lastTiebreakSolveAt,
+  },
+  [CompetitionMode.ADVENT]: {
+    score: users.adventScore,
+    globalRank: users.adventGlobalRank,
+    divisionRank: users.adventDivisionRank,
+    lastSolveAt: users.adventLastSolveAt,
+    lastTiebreakSolveAt: users.adventLastTiebreakSolveAt,
+  },
+} as const
+
+const rankColumnNames = (mode: CompetitionMode) => {
+  const prefix = mode === CompetitionMode.JEOPARDY ? '' : `${mode}_`
+  return {
+    score: sql.identifier(`${prefix}score`),
+    globalRank: sql.identifier(`${prefix}global_rank`),
+    divisionRank: sql.identifier(`${prefix}division_rank`),
+    lastSolveAt: sql.identifier(`${prefix}last_solve_at`),
+    lastTiebreakSolveAt: sql.identifier(`${prefix}last_tiebreak_solve_at`),
+  }
+}
+
 const cacheLeaderboard = async (
   db: DatabaseClient,
-  data: CalculatedLeaderboard
+  data: CalculatedLeaderboard,
+  mode: CompetitionMode
 ): Promise<void> => {
+  const col = rankColumnNames(mode)
   const divisionCounters = new Map<string, number>()
   const userUpdates = data.users
     .filter(u => u.hadAnySolve)
@@ -99,11 +140,11 @@ const cacheLeaderboard = async (
   await db.transaction(async tx => {
     await tx.execute(sql`
       UPDATE users SET
-        score = COALESCE(resolved.score, 0),
-        global_rank = resolved.global_rank,
-        division_rank = resolved.division_rank,
-        last_solve_at = resolved.last_solve_at,
-        last_tiebreak_solve_at = resolved.last_tiebreak_solve_at
+        ${col.score} = COALESCE(resolved.score, 0),
+        ${col.globalRank} = resolved.global_rank,
+        ${col.divisionRank} = resolved.division_rank,
+        ${col.lastSolveAt} = resolved.last_solve_at,
+        ${col.lastTiebreakSolveAt} = resolved.last_tiebreak_solve_at
       FROM (
         SELECT
           u.id,
@@ -116,7 +157,7 @@ const cacheLeaderboard = async (
         LEFT JOIN jsonb_to_recordset(${JSON.stringify(userUpdates)}::jsonb)
           AS vals(id text, score int, global_rank int, division_rank int, last_solve_at timestamptz, last_tiebreak_solve_at timestamptz)
           ON u.id = vals.id
-        WHERE u.global_rank IS NOT NULL OR vals.id IS NOT NULL
+        WHERE u.${col.globalRank} IS NOT NULL OR vals.id IS NOT NULL
       ) resolved
       WHERE users.id = resolved.id
     `)
@@ -131,7 +172,8 @@ const cacheLeaderboard = async (
         LEFT JOIN jsonb_to_recordset(${JSON.stringify(challengeUpdates)}::jsonb)
           AS vals(id text, score int, solve_count int)
           ON c.id = vals.id
-        WHERE c.score != 0 OR c.solve_count != 0 OR vals.id IS NOT NULL
+        WHERE (c.score != 0 OR c.solve_count != 0 OR vals.id IS NOT NULL)
+          AND COALESCE(c.data ->> 'mode', ${CompetitionMode.JEOPARDY}) = ${mode}
       ) resolved
       WHERE challenges.id = resolved.id
     `)
@@ -284,7 +326,8 @@ const getScoreEventGraphRows = async (
 
 const loadGraphSeed = async (
   redis: TypedRedis,
-  rows: ScoreEventGraphRow[]
+  rows: ScoreEventGraphRow[],
+  mode: CompetitionMode
 ): Promise<Map<string, string[]>> => {
   const userIds = Array.from(
     new Set(rows.map(row => row.userid).filter((id): id is string => !!id))
@@ -293,7 +336,7 @@ const loadGraphSeed = async (
     return new Map()
   }
 
-  const packed = await redis.hmget(keyGraphData, userIds)
+  const packed = await redis.hmget(graphKeys(mode).data, userIds)
   const seed = new Map<string, string[]>()
   userIds.forEach((id, idx) => {
     const points = packed[idx]
@@ -315,14 +358,15 @@ const writeGraph = (
   fold: GraphFold,
   fingerprint: string,
   cursor: ScoreEventGraphCursor | null,
-  source: GraphSource
+  source: GraphSource,
+  mode: CompetitionMode
 ): Promise<void> =>
   redis[command](
-    keyGraphUpdate,
-    keyGraphData,
-    keyGraphFingerprint,
-    keyGraphCursor,
-    keyGraphSource,
+    graphKeys(mode).update,
+    graphKeys(mode).data,
+    graphKeys(mode).fingerprint,
+    graphKeys(mode).cursor,
+    graphKeys(mode).source,
     fold.lastSample.toString(),
     fingerprint,
     cursor ? JSON.stringify(cursor) : '',
@@ -332,12 +376,14 @@ const writeGraph = (
 
 const loadIncrementalCursor = async (
   redis: TypedRedis,
-  fingerprint: string
+  fingerprint: string,
+  mode: CompetitionMode
 ): Promise<ScoreEventGraphCursor | null> => {
+  const keys = graphKeys(mode)
   const [cachedFingerprint, cachedSource, cachedCursor] = await Promise.all([
-    redis.get(keyGraphFingerprint),
-    redis.get(keyGraphSource),
-    redis.get(keyGraphCursor),
+    redis.get(keys.fingerprint),
+    redis.get(keys.source),
+    redis.get(keys.cursor),
   ])
   if (
     cachedFingerprint !== fingerprint ||
@@ -360,8 +406,10 @@ const cacheGraphIncremental = async (
   challengeIds: string[],
   fingerprint: string,
   cursor: ScoreEventGraphCursor,
-  endTime: number
+  endTime: number,
+  mode: CompetitionMode
 ): Promise<void> => {
+  const keyGraphUpdate = graphKeys(mode).update
   const rows = await getScoreEventGraphRows(db, userIds, challengeIds, cursor)
   if (rows.length === 0) {
     // no new events since the cursor: bump freshness only, cursor/fingerprint/source stay valid
@@ -373,23 +421,25 @@ const cacheGraphIncremental = async (
     return
   }
 
-  const seed = await loadGraphSeed(redis, rows)
+  const seed = await loadGraphSeed(redis, rows, mode)
   await writeGraph(
     redis,
     'rctfMergeGraph',
     foldScoreEvents(rows, endTime, seed),
     fingerprint,
     buildGraphCursor(rows, cursor),
-    graphSourceEvents
+    graphSourceEvents,
+    mode
   )
 }
 
 const cacheGraph = async (
   db: DatabaseClient,
   redis: TypedRedis,
-  data: CalculatedLeaderboard
+  data: CalculatedLeaderboard,
+  mode: CompetitionMode
 ): Promise<void> => {
-  const { endTime } = await getCompetitionTiming(db, redis)
+  const { endTime } = await getModeTiming(db, mode, redis)
   const userIds = data.users.filter(u => u.hadAnySolve).map(u => u.id)
   const challengeIds = Array.from(data.challengeInfos.keys())
   const fingerprint = buildGraphFingerprint(userIds, challengeIds, endTime)
@@ -398,13 +448,21 @@ const cacheGraph = async (
     cursor: ScoreEventGraphCursor | null,
     source: GraphSource
   ): Promise<void> =>
-    writeGraph(redis, 'rctfReplaceGraph', fold, fingerprint, cursor, source)
+    writeGraph(
+      redis,
+      'rctfReplaceGraph',
+      fold,
+      fingerprint,
+      cursor,
+      source,
+      mode
+    )
 
   if (userIds.length === 0 || challengeIds.length === 0) {
     return replaceGraph(emptyFold(endTime), null, graphSourceEvents)
   }
 
-  const cursor = await loadIncrementalCursor(redis, fingerprint)
+  const cursor = await loadIncrementalCursor(redis, fingerprint, mode)
   if (cursor) {
     return cacheGraphIncremental(
       db,
@@ -413,7 +471,8 @@ const cacheGraph = async (
       challengeIds,
       fingerprint,
       cursor,
-      endTime
+      endTime,
+      mode
     )
   }
 
@@ -486,10 +545,11 @@ export const bumpDynamicFeedVersion = async (
 
 const dynamicGraphCacheKey = (
   feedVersion: string,
-  userIds: string[]
+  userIds: string[],
+  mode: CompetitionMode
 ): string => {
   const digest = Bun.hash([...userIds].sort().join(',')).toString(36)
-  return `${keyDynamicGraph}:${feedVersion}:${digest}`
+  return `${graphKeys(mode).dynamicGraph}:${feedVersion}:${digest}`
 }
 
 const deserializeDynamicPoints = (
@@ -511,14 +571,15 @@ const getDynamicGraphPoints = async (
   lastUpdate: number,
   feedVersion: string,
   entries: Array<GraphSourceEntry>,
-  endTime: number
+  endTime: number,
+  mode: CompetitionMode
 ): Promise<Map<string, Array<GraphPoint>>> => {
   const userIds = entries.map(entry => entry.id)
   if (userIds.length === 0) {
     return new Map()
   }
 
-  const cacheKey = dynamicGraphCacheKey(feedVersion, userIds)
+  const cacheKey = dynamicGraphCacheKey(feedVersion, userIds, mode)
   const cached = deserializeDynamicPoints(await redis.get(cacheKey))
   if (cached) {
     return cached
@@ -534,7 +595,11 @@ const getDynamicGraphPoints = async (
     .from(scoreEvents)
     .innerJoin(
       challenges,
-      and(eq(challenges.id, scoreEvents.challengeid), challengeIsPublicSql)
+      and(
+        eq(challenges.id, scoreEvents.challengeid),
+        challengeIsPublicSql,
+        challengeModeSql(mode)
+      )
     )
     .where(
       and(
@@ -569,20 +634,22 @@ const getDynamicGraphPoints = async (
 export const getGraphForEntries = async (
   db: DatabaseClient,
   redis: TypedRedis,
-  entries: Array<GraphSourceEntry>
+  entries: Array<GraphSourceEntry>,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ): Promise<Array<GraphEntry>> => {
   if (entries.length === 0) {
     return []
   }
 
+  const keys = graphKeys(mode)
   const [lastUpdateRaw, feedVersion, graphData, timing] = await Promise.all([
-    redis.get(keyGraphUpdate),
+    redis.get(keys.update),
     redis.get(keyDynamicFeedVersion),
     redis.hmget(
-      keyGraphData,
+      keys.data,
       entries.map(entry => entry.id)
     ),
-    getCompetitionTiming(db, redis),
+    getModeTiming(db, mode, redis),
   ])
   const lastUpdate = Number.parseInt(lastUpdateRaw ?? '0')
   const dynamicPointsByUser = await getDynamicGraphPoints(
@@ -591,7 +658,8 @@ export const getGraphForEntries = async (
     lastUpdate,
     feedVersion ?? '0',
     entries,
-    timing.endTime
+    timing.endTime,
+    mode
   )
 
   return entries.map((entry, idx) => ({
@@ -602,40 +670,57 @@ export const getGraphForEntries = async (
   }))
 }
 
-export const userIsRankedSql = sql`${users.globalRank} IS NOT NULL`
-export const userIsPublicRankedSql = sql`${userIsRankedSql} AND ${users.banned} = false`
-export const leaderboardOrderSql = sql`${users.globalRank} ASC`
+export const userIsRankedSqlFor = (mode: CompetitionMode) =>
+  sql`${rankColumns[mode].globalRank} IS NOT NULL`
+export const userIsPublicRankedSqlFor = (mode: CompetitionMode) =>
+  sql`${userIsRankedSqlFor(mode)} AND ${users.banned} = false`
+export const leaderboardOrderSqlFor = (mode: CompetitionMode) =>
+  sql`${rankColumns[mode].globalRank} ASC`
+
+export const userIsRankedSql = userIsRankedSqlFor(CompetitionMode.JEOPARDY)
+export const userIsPublicRankedSql = userIsPublicRankedSqlFor(
+  CompetitionMode.JEOPARDY
+)
+export const leaderboardOrderSql = leaderboardOrderSqlFor(
+  CompetitionMode.JEOPARDY
+)
 
 export const getGraph = async (
   db: DatabaseClient,
   redis: TypedRedis,
   limit: number,
   offset: number,
-  division?: string
+  division?: string,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ): Promise<Array<GraphEntry>> => {
+  const publicRanked = userIsPublicRankedSqlFor(mode)
   const topUsers = await db
     .select({
       id: users.id,
       name: users.name,
-      score: users.score,
+      score: rankColumns[mode].score,
     })
     .from(users)
     .where(
       division
-        ? sql`${userIsPublicRankedSql} AND ${users.division} = ${division}`
-        : userIsPublicRankedSql
+        ? sql`${publicRanked} AND ${users.division} = ${division}`
+        : publicRanked
     )
-    .orderBy(leaderboardOrderSql)
+    .orderBy(leaderboardOrderSqlFor(mode))
     .limit(limit)
     .offset(offset)
 
-  return getGraphForEntries(db, redis, topUsers)
+  return getGraphForEntries(db, redis, topUsers, mode)
 }
 
 export const cacheLeaderboardAndGraph = async (
   db: DatabaseClient,
   redis: TypedRedis,
-  data: CalculatedLeaderboard
+  data: CalculatedLeaderboard,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ): Promise<void> => {
-  await Promise.all([cacheLeaderboard(db, data), cacheGraph(db, redis, data)])
+  await Promise.all([
+    cacheLeaderboard(db, data, mode),
+    cacheGraph(db, redis, data, mode),
+  ])
 }

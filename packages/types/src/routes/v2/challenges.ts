@@ -12,7 +12,10 @@ import {
   GoodChallengesV2,
   GoodDynamicScores,
 } from '../../responses'
-import { DynamicScoresPayloadSchema } from '../../util/schemas'
+import {
+  CompetitionModeSchema,
+  DynamicScoresPayloadSchema,
+} from '../../util/schemas'
 
 export const GetChallengesRouteV2 = defineRoute({
   path: '/v2/challs',
@@ -21,7 +24,15 @@ export const GetChallengesRouteV2 = defineRoute({
   badResponses: [BadNotStarted],
   authRequired: false,
   optionalAuth: true,
+  query: z.object({
+    mode: z.optional(
+      CompetitionModeSchema.check(
+        z.describe('Competition mode to read; defaults to `jeopardy`.')
+      )
+    ),
+  }),
   onlyWhenStarted: true,
+  modeFrom: 'query',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -63,6 +74,7 @@ export const GetChallengeSolvesRouteV2 = defineRoute({
       .check(z.describe('Integer `>= 0`.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -87,5 +99,6 @@ export const GetChallengeScoresRouteV2 = defineRoute({
       .check(z.describe('Integer `>= 0`.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })

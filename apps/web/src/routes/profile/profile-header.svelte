@@ -1,5 +1,9 @@
 <script lang="ts">
-  import type { PublicUserProfile, UserProfile } from '@rctf/types'
+  import {
+    CompetitionMode,
+    type PublicUserProfile,
+    type UserProfile,
+  } from '@rctf/types'
   import { ALL_REGIONS } from '@rctf/util'
   import Avatar from '$lib/ui/avatar.svelte'
   import { countryCodeToFlagFilename } from '$lib/utils/flags'
@@ -7,9 +11,26 @@
   type Props = {
     user: UserProfile | PublicUserProfile
     divisions: Record<string, string>
+    mode?: CompetitionMode
+    onModeChange?: (mode: CompetitionMode) => void
   }
 
-  let { user, divisions }: Props = $props()
+  let { user, divisions, mode, onModeChange }: Props = $props()
+
+  const modeLabels: Record<CompetitionMode, string> = {
+    [CompetitionMode.JEOPARDY]: 'Jeopardy',
+    [CompetitionMode.ADVENT]: 'Advent of Cyber',
+  }
+  const standings = $derived(
+    Object.entries(user.modes) as [
+      CompetitionMode,
+      NonNullable<(typeof user.modes)[CompetitionMode]>,
+    ][]
+  )
+  // keep the original header unless a non-jeopardy mode is in play
+  const perMode = $derived(
+    standings.some(([m]) => m !== CompetitionMode.JEOPARDY)
+  )
 
   const divisionLabel = $derived(divisions[user.division] ?? user.division)
   const flagFilename = $derived(
@@ -71,7 +92,29 @@
       </profile-body>
     </profile-identity>
 
-    {#if user.globalPlace !== null || user.divisionPlace !== null}
+    {#if perMode}
+      <profile-ranks data-per-mode>
+        {#each standings as [standingMode, standing] (standingMode)}
+          <button
+            type="button"
+            data-selected={standingMode === mode || undefined}
+            aria-pressed={standingMode === mode}
+            onclick={() => onModeChange?.(standingMode)}
+          >
+            <rank-label>{modeLabels[standingMode]}</rank-label>
+            <rank-place>{standing.score.toLocaleString()} pts</rank-place>
+            {#if standing.globalPlace !== null}
+              <rank-place>#{standing.globalPlace}</rank-place>
+              <rank-label>global</rank-label>
+            {/if}
+            {#if standing.divisionPlace !== null}
+              <rank-place>#{standing.divisionPlace}</rank-place>
+              <rank-label>division</rank-label>
+            {/if}
+          </button>
+        {/each}
+      </profile-ranks>
+    {:else if user.globalPlace !== null || user.divisionPlace !== null}
       <profile-ranks>
         {#if user.globalPlace !== null}
           <profile-rank>
@@ -190,6 +233,31 @@
 
   rank-place {
     color: var(--foreground-l2);
+  }
+
+  profile-ranks[data-per-mode] {
+    flex-direction: column;
+    gap: 0.125rem;
+
+    button {
+      display: flex;
+      gap: var(--space-3xs);
+      padding: 0.125rem var(--space-3xs);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+
+      &:hover {
+        background: var(--background-l2);
+      }
+
+      &[data-selected] {
+        background: var(--background-accent);
+
+        rank-place {
+          color: var(--foreground-accent);
+        }
+      }
+    }
   }
 
   rank-label {

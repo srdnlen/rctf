@@ -18,6 +18,7 @@ import type {
 import {
   BadBody,
   BadCaptcha,
+  CompetitionMode,
   BadEnded,
   BadJson,
   BadNotStarted,
@@ -29,8 +30,11 @@ import type { Handler } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod/mini'
 import { getCachedUser, setCachedUser } from '../cache/auth-cache'
+import { getChallengeMode } from '../services/challenge-queries'
 import {
-  getCompetitionTiming,
+  getResolvedSettings,
+  isModeEnabled,
+  modeTimingFrom,
   type CompetitionTiming,
 } from '../services/settings'
 import { getUser } from '../services/users'
@@ -182,6 +186,22 @@ const isCompetitionStarted = (timing: CompetitionTiming) =>
 const isCompetitionActive = (timing: CompetitionTiming) =>
   Date.now() < timing.endTime
 
+// Runs before zod parsing, so the raw query/param is read directly.
+const resolveRouteMode = async (
+  context: ApiContext,
+  modeFrom: 'query' | 'param'
+): Promise<CompetitionMode> => {
+  if (modeFrom === 'query') {
+    return context.req.query('mode') === CompetitionMode.ADVENT
+      ? CompetitionMode.ADVENT
+      : CompetitionMode.JEOPARDY
+  }
+  const id = context.req.param('id')
+  return id
+    ? await getChallengeMode(context.var.db, id)
+    : CompetitionMode.JEOPARDY
+}
+
 type ParseSuccess<T> = { ok: true; value: T }
 type ParseError = { ok: false; response: Response }
 type ParseResult<T> = ParseSuccess<T> | ParseError
@@ -242,8 +262,18 @@ export const declareRouter = <
   const createHandler = (): Handler<AppEnv> => async context => {
     let user: User | undefined
     let timing: CompetitionTiming | undefined
+    let mode: CompetitionMode | undefined
+    const loadMode = async () => {
+      mode ??= definition.modeFrom
+        ? await resolveRouteMode(context, definition.modeFrom)
+        : CompetitionMode.JEOPARDY
+      return mode
+    }
     const loadTiming = async () => {
-      timing ??= await getCompetitionTiming(context.var.db, context.var.redis)
+      timing ??= modeTimingFrom(
+        await getResolvedSettings(context.var.db, context.var.redis),
+        await loadMode()
+      )
       return timing
     }
 
@@ -271,6 +301,24 @@ export const declareRouter = <
       }
     } else if (wantsOptionalAuth) {
       user = await getAuthenticatedUser(context)
+    }
+
+    // a disabled mode looks like a competition that has not started
+    if (
+      definition.modeFrom &&
+      !canBypassCompetitionStart(
+        user,
+        definition.onlyWhenStartedPermissionsBypass
+      )
+    ) {
+      const enabled = await isModeEnabled(
+        context.var.db,
+        await loadMode(),
+        context.var.redis
+      )
+      if (!enabled) {
+        return context.json(...respond.notStarted())
+      }
     }
 
     if (

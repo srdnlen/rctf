@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { CompetitionMode } from '@rctf/types'
   import { getTimeOrdinal } from '@rctf/util'
+  import { page } from '$app/state'
   import { useLeaderboard, useSelfUserGraph } from '$lib/query/leaderboard'
   import { useCurrentUser } from '$lib/query/user'
 
@@ -7,14 +9,30 @@
 
   const userQuery = useCurrentUser()
   const user = $derived(userQuery.data)
-  const globalPlace = $derived(user?.globalPlace ?? null)
+  // advent pages show the advent standing
+  const mode = $derived(
+    page.url.pathname.startsWith('/advent')
+      ? CompetitionMode.ADVENT
+      : CompetitionMode.JEOPARDY
+  )
+  const globalPlace = $derived(
+    mode === CompetitionMode.JEOPARDY
+      ? (user?.globalPlace ?? null)
+      : (user?.modes.advent?.globalPlace ?? null)
+  )
 
-  const leaderboardQuery = useLeaderboard(() => ({ limit: 1, offset: 0 }))
+  const leaderboardQuery = useLeaderboard(() => ({
+    limit: 1,
+    offset: 0,
+    ...(mode === CompetitionMode.ADVENT && { mode }),
+  }))
   const totalTeams = $derived(leaderboardQuery.data?.total ?? null)
 
   const graphQuery = useSelfUserGraph(
     () => globalPlace,
-    () => user?.id ?? null
+    () => user?.id ?? null,
+    undefined,
+    () => mode
   )
 
   const points = $derived.by(() => {

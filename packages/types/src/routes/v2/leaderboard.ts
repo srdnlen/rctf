@@ -1,6 +1,7 @@
 import { z } from 'zod/mini'
 import { Permissions } from '../../enums'
 import { defineRoute } from '../../internal'
+import { CompetitionModeSchema } from '../../util/schemas'
 import {
   BadBody,
   BadNotStarted,
@@ -41,8 +42,14 @@ export const GetLeaderboardRouteV2 = defineRoute({
         .check(z.maxLength(100))
         .check(z.describe('Filter teams by name substring (2-100 characters).'))
     ),
+    mode: z.optional(
+      CompetitionModeSchema.check(
+        z.describe('Competition mode to read; defaults to `jeopardy`.')
+      )
+    ),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'query',
   onlyWhenStartedPermissionsBypass: Permissions.leaderboardRead,
 })
 
@@ -52,7 +59,15 @@ export const GetLeaderboardChallengesRouteV2 = defineRoute({
   goodResponses: [GoodLeaderboardChallengesV2],
   badResponses: [BadNotStarted],
   authRequired: false,
+  query: z.object({
+    mode: z.optional(
+      CompetitionModeSchema.check(
+        z.describe('Competition mode to read; defaults to `jeopardy`.')
+      )
+    ),
+  }),
   onlyWhenStarted: true,
+  modeFrom: 'query',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -79,8 +94,14 @@ export const GetLeaderboardGraphRouteV2 = defineRoute({
     division: z.optional(
       z.string().check(z.describe('Restrict results to a single division.'))
     ),
+    mode: z.optional(
+      CompetitionModeSchema.check(
+        z.describe('Competition mode to read; defaults to `jeopardy`.')
+      )
+    ),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'query',
   onlyWhenStartedPermissionsBypass: Permissions.leaderboardRead,
 })
 
@@ -125,7 +146,13 @@ export const GetLeaderboardWithGraphRoute = defineRoute({
           )
         )
     ),
+    mode: z.optional(
+      CompetitionModeSchema.check(
+        z.describe('Competition mode to read; defaults to `jeopardy`.')
+      )
+    ),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'query',
   onlyWhenStartedPermissionsBypass: Permissions.leaderboardRead,
 })

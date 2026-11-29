@@ -1,10 +1,15 @@
 <script lang="ts">
-  import { ChallengeScoringKind, type AdminChallenge } from '@rctf/types'
+  import {
+    ChallengeScoringKind,
+    CompetitionMode,
+    type AdminChallenge,
+  } from '@rctf/types'
   import {
     IconCloud,
     IconEyeClosed,
     IconGlobeHemisphereWest,
     IconRobot,
+    IconTree,
   } from '$lib/icons'
   import { pointsLabel } from './list-logic'
 
@@ -20,8 +25,10 @@
   const isDynamic = $derived(
     challenge.scoring?.kind === ChallengeScoringKind.DYNAMIC
   )
+  const isAdvent = $derived(challenge.mode === CompetitionMode.ADVENT)
   const hasStatusIcon = $derived(
-    challenge.hidden ||
+    isAdvent ||
+      challenge.hidden ||
       !!challenge.instancerConfig ||
       !!challenge.adminBotConfig ||
       isDynamic
@@ -37,12 +44,18 @@
   >
     <item-title>
       <span data-part="category">{category} /</span>
-      <span data-part="name">{challenge.name}</span>
+      <span data-part="name">
+        {#if isAdvent}Day {challenge.adventDay} ·
+        {/if}{challenge.name}
+      </span>
     </item-title>
 
     <item-meta>
       {#if hasStatusIcon}
         <item-status>
+          {#if isAdvent}
+            <IconTree data-status-icon aria-label="Advent of Cyber" />
+          {/if}
           {#if challenge.hidden}
             <IconEyeClosed data-status-icon />
           {/if}

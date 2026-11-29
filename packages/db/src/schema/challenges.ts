@@ -1,10 +1,18 @@
 import {
   ChallengeScoringKind,
+  CompetitionMode,
   DynamicScoringTransport,
   ExposeKind,
 } from '@rctf/types'
 import { sql } from 'drizzle-orm'
-import { index, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core'
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core'
 
 export { ChallengeScoringKind, DynamicScoringTransport, ExposeKind }
 
@@ -83,6 +91,8 @@ export interface ChallengeData {
   hidden?: boolean
   releaseTime?: number | null
   scoring?: ChallengeScoring
+  mode?: CompetitionMode
+  adventDay?: number
 }
 
 export const challenges = pgTable(
@@ -106,5 +116,8 @@ export const challenges = pgTable(
       'btree',
       sql`((${table.data} -> 'scoring' ->> 'kind'))`
     ),
+    uniqueIndex('challenges_advent_day_unique')
+      .using('btree', sql`((${table.data} ->> 'adventDay'))`)
+      .where(sql`(${table.data} ->> 'mode') = 'advent'`),
   ]
 )

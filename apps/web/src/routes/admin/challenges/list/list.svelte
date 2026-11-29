@@ -1,16 +1,22 @@
 <script lang="ts">
-  import { Permissions, type AdminChallenge } from '@rctf/types'
+  import {
+    CompetitionMode,
+    Permissions,
+    type AdminChallenge,
+  } from '@rctf/types'
   import { mergeProps } from '@zag-js/svelte'
   import EdgeFades from '$lib/components/edge-fades.svelte'
   import {
     IconArrowsInLineVertical,
     IconCaretDown,
+    IconFunnel,
     IconPlus,
     IconQuestion,
     IconSearch,
   } from '$lib/icons'
   import { useCurrentUser } from '$lib/query/user'
   import Accordion from '$lib/ui/accordion.svelte'
+  import Menu, { type MenuItem } from '$lib/ui/menu.svelte'
   import EmptyState from '$lib/ui/empty-state.svelte'
   import Tooltip from '$lib/ui/tooltip.svelte'
   import {
@@ -23,6 +29,7 @@
     accordionValue,
     filterChallenges,
     groupChallenges,
+    type ModeFilter,
   } from './list-logic'
 
   interface Props {
@@ -46,7 +53,28 @@
 
   const searching = $derived(searchQuery.trim().length > 0)
 
-  const filtered = $derived(filterChallenges(challenges, searchQuery))
+  let modeFilter = $state<ModeFilter>('all')
+  // only offer the filter once advent challenges exist, so jeopardy-only setups look unchanged
+  const hasAdvent = $derived(
+    challenges.some(c => c.mode === CompetitionMode.ADVENT)
+  )
+  const modeLabels: Record<ModeFilter, string> = {
+    all: 'All modes',
+    [CompetitionMode.JEOPARDY]: 'Jeopardy',
+    [CompetitionMode.ADVENT]: 'Advent of Cyber',
+  }
+  const modeItems = $derived<MenuItem[]>(
+    (Object.keys(modeLabels) as ModeFilter[]).map(mode => ({
+      value: mode,
+      label: modeLabels[mode],
+      checked: modeFilter === mode,
+      onSelect: () => (modeFilter = mode),
+    }))
+  )
+
+  const filtered = $derived(
+    filterChallenges(challenges, searchQuery, modeFilter)
+  )
   const groups = $derived(groupChallenges(filtered))
   const groupByCategory = $derived(
     new Map(groups.map(group => [group.category, group]))
@@ -106,7 +134,29 @@
         />
       </search-box>
 
-      <toggle-group data-can-write={canWrite || undefined}>
+      <toggle-group
+        data-can-write={canWrite || undefined}
+        data-has-mode={hasAdvent || undefined}
+      >
+        {#if hasAdvent}
+          <Tooltip label={modeLabels[modeFilter]}>
+            {#snippet children({ props: tooltipProps })}
+              <Menu label="Filter by mode" items={modeItems}>
+                {#snippet trigger({ props: menuProps })}
+                  <button
+                    {...mergeProps(tooltipProps, menuProps)}
+                    type="button"
+                    data-slot="mode"
+                    data-active={modeFilter !== 'all' || undefined}
+                    aria-label="Filter by mode"
+                  >
+                    <IconFunnel />
+                  </button>
+                {/snippet}
+              </Menu>
+            {/snippet}
+          </Tooltip>
+        {/if}
         <Tooltip label={anyOpen ? 'Collapse all' : 'Expand all'}>
           {#snippet children({ props })}
             <button
@@ -325,6 +375,18 @@
     border-radius: var(--radius-sm) 20px 20px var(--radius-sm);
   }
 
+  [data-slot='mode'] {
+    border-radius: 20px var(--radius-sm) var(--radius-sm) 20px;
+  }
+
+  toggle-group[data-has-mode] [data-slot='collapse'] {
+    border-radius: var(--radius-sm) 20px 20px var(--radius-sm);
+  }
+
+  toggle-group[data-has-mode][data-can-write] [data-slot='collapse'] {
+    border-radius: var(--radius-sm);
+  }
+
   @container admin-challenges-list (width >= 24rem) {
     [data-slot='collapse'] {
       border-radius: var(--radius-sm) 20px 20px var(--radius-sm);
@@ -336,6 +398,10 @@
 
     [data-slot='new'] {
       border-radius: var(--radius-sm) 20px 20px var(--radius-sm);
+    }
+
+    [data-slot='mode'] {
+      border-radius: var(--radius-sm);
     }
   }
 

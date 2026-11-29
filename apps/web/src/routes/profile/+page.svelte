@@ -1,16 +1,11 @@
 <script lang="ts">
   import { useClientConfig } from '$lib/query/config'
-  import {
-    useLeaderboardChallenges,
-    useSelfUserGraph,
-  } from '$lib/query/leaderboard'
   import { useCurrentUser } from '$lib/query/user'
   import Button from '$lib/ui/button.svelte'
   import Card from '$lib/ui/card.svelte'
-  import { toChallengeInfos } from './analytics/analytics-data'
   import ProfileAnalytics from './analytics/analytics.svelte'
-  import type { GraphSampleInput } from './analytics/graph-data'
   import ProfileHeader from './profile-header.svelte'
+  import { createProfileMode } from './profile-mode.svelte'
   import ProfileSettingsAccount from './settings/account.svelte'
   import ProfileSettingsAvatar from './settings/avatar.svelte'
   import ProfileSettingsCtftime from './settings/ctftime.svelte'
@@ -20,20 +15,17 @@
 
   const userQuery = useCurrentUser()
   const configQuery = useClientConfig()
-  const challengesQuery = useLeaderboardChallenges()
 
   const user = $derived(userQuery.data)
   const clientConfig = $derived(configQuery.data)
   const ctfName = $derived(clientConfig?.ctfName)
   const isLoading = $derived(userQuery.isLoading || configQuery.isLoading)
 
-  const challenges = $derived(toChallengeInfos(challengesQuery.data))
-
-  const graphQuery = useSelfUserGraph(
-    () => user?.globalPlace ?? null,
+  const profileMode = createProfileMode(
+    () => user,
+    () => clientConfig,
     () => user?.id ?? null
   )
-  const graphData = $derived<GraphSampleInput | null>(graphQuery.data ?? null)
 
   const tabs = [
     { value: 'challenges', label: 'Challenges' },
@@ -62,28 +54,34 @@
 
   {#snippet header()}
     {#if user && clientConfig}
-      <ProfileHeader {user} divisions={clientConfig.divisions} />
+      <ProfileHeader
+        {user}
+        divisions={clientConfig.divisions}
+        mode={profileMode.mode}
+        onModeChange={mode => (profileMode.mode = mode)}
+      />
     {/if}
   {/snippet}
 
   {#snippet panel(tab: string)}
-    {#if user && clientConfig}
+    {#if user && clientConfig && profileMode.clientConfig}
+      {@const modeConfig = profileMode.clientConfig}
       {#if tab === 'challenges'}
         <ProfileSolves
-          {challenges}
-          solves={user.solves}
-          dynamicScores={user.dynamicScores}
-          showUnsolved={challenges.length > 0}
-          ctfStartTime={clientConfig.startTime}
+          challenges={profileMode.challenges}
+          solves={profileMode.solves}
+          dynamicScores={profileMode.dynamicScores}
+          showUnsolved={profileMode.challenges.length > 0}
+          ctfStartTime={modeConfig.startTime}
         />
       {:else if tab === 'analytics'}
         <ProfileAnalytics
-          solves={user.solves}
-          dynamicScores={user.dynamicScores}
-          {graphData}
-          {clientConfig}
-          {challenges}
-          splitDynamicScore={user.dynamicScores.length > 0}
+          solves={profileMode.solves}
+          dynamicScores={profileMode.dynamicScores}
+          graphData={profileMode.graphData}
+          clientConfig={modeConfig}
+          challenges={profileMode.challenges}
+          splitDynamicScore={profileMode.dynamicScores.length > 0}
         />
       {:else if tab === 'settings'}
         <ProfileSettingsAvatar {user} {clientConfig} />

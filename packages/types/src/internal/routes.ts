@@ -30,6 +30,8 @@ export interface RouteConfig {
   bodyFormat?: BodyFormat
   captchaAction?: ProtectedAction
   serviceAuth?: 'adminBot' | 'dynamicChallenge'
+  /** Where the competition mode comes from; start/end gates use that mode's timing. */
+  modeFrom?: 'query' | 'param'
 }
 
 export interface RouteDefinition<T extends RouteConfig = RouteConfig> {
@@ -67,6 +69,7 @@ export interface RouteDefinition<T extends RouteConfig = RouteConfig> {
     : 'json'
   readonly captchaAction: T['captchaAction']
   readonly serviceAuth: T['serviceAuth']
+  readonly modeFrom: T['modeFrom']
 }
 
 export function defineRoute<const T extends RouteConfig>(
@@ -89,6 +92,7 @@ export function defineRoute<const T extends RouteConfig>(
     onlyWhenStarted: (config.onlyWhenStarted ??
       false) as RouteDefinition<T>['onlyWhenStarted'],
     onlyWhenStartedPermissionsBypass: config.onlyWhenStartedPermissionsBypass,
+    modeFrom: config.modeFrom,
     onlyWhenNotFinished: (config.onlyWhenNotFinished ??
       false) as RouteDefinition<T>['onlyWhenNotFinished'],
     rejectBanned: (config.rejectBanned ??

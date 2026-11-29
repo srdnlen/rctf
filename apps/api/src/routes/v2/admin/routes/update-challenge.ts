@@ -5,6 +5,7 @@ import { instancerEnabled } from '../../../../providers/instances/instancer'
 import { createDefaultFlag, getFlagProvider } from '../../../../providers/flags'
 import {
   ChallengeKindChangeBlockedError,
+  ChallengeModeError,
   getPrivateChallenge,
   upsertChallenge,
 } from '../../../../services/challenges'
@@ -136,6 +137,9 @@ adminGroup.route(UpdateChallengeRouteV2, async ({ res, ctx, params, body }) => {
         reason: `scoring:kind:${err.fromKind}->${err.toKind} blocked: ${err.solveCount} solves exist`,
       })
     }
+    if (err instanceof ChallengeModeError) {
+      return res.badBody({ reason: err.message })
+    }
     throw err
   }
 
@@ -157,5 +161,6 @@ adminGroup.route(UpdateChallengeRouteV2, async ({ res, ctx, params, body }) => {
       size: file.size ?? null,
     })),
     hidden: updated.data.hidden ?? false,
+    adventDay: updated.data.adventDay ?? null,
   })
 })

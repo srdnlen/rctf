@@ -23,7 +23,7 @@
 </script>
 
 <details-header>
-  <header-main>
+  <header-main data-advent-day={challenge.adventDay}>
     <h2>{challenge.name}</h2>
     <header-meta>
       <span data-slot="author">by {challenge.author}</span>

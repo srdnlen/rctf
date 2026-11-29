@@ -39,6 +39,18 @@ export const users = pgTable(
       withTimezone: true,
       mode: 'string',
     }),
+    // Advent of Cyber leaderboard, cached separately from the jeopardy one above.
+    adventScore: integer('advent_score').notNull().default(0),
+    adventGlobalRank: integer('advent_global_rank'),
+    adventDivisionRank: integer('advent_division_rank'),
+    adventLastSolveAt: timestamp('advent_last_solve_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+    adventLastTiebreakSolveAt: timestamp('advent_last_tiebreak_solve_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
   },
   table => [
     index('users_created_at_index').using(
@@ -69,6 +81,12 @@ export const users = pgTable(
     index('users_division_leaderboard_idx')
       .using('btree', sql`division, global_rank ASC`)
       .where(sql`global_rank IS NOT NULL`),
+    index('users_advent_global_leaderboard_idx')
+      .using('btree', sql`advent_global_rank ASC`)
+      .where(sql`advent_global_rank IS NOT NULL`),
+    index('users_advent_division_leaderboard_idx')
+      .using('btree', sql`division, advent_global_rank ASC`)
+      .where(sql`advent_global_rank IS NOT NULL`),
   ]
 )
 

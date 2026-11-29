@@ -10,7 +10,7 @@ leaderboardGroup.route(
   async ({
     ctx,
     res,
-    query: { limit, offset, division, search, challenge },
+    query: { limit, offset, division, search, challenge, mode },
   }) => {
     // NOTE: Handling manually because the value is loaded from config
     if (
@@ -41,11 +41,13 @@ leaderboardGroup.route(
       division,
       search,
       challenge,
+      mode,
     })
     const graph = await getGraphForEntries(
       ctx.var.db,
       ctx.var.redis,
-      leaderboard
+      leaderboard,
+      mode
     )
 
     return res.goodLeaderboardWithGraph({ graph, total, leaderboard })

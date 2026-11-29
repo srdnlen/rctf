@@ -1,13 +1,14 @@
 import { solves, users, type DatabaseClient } from '@rctf/db'
 import { takeUnique } from '@rctf/db/util'
-import { ChallengeScoringKind } from '@rctf/types'
+import { ChallengeScoringKind, CompetitionMode } from '@rctf/types'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import {
-  leaderboardOrderSql,
-  userIsPublicRankedSql,
+  leaderboardOrderSqlFor,
+  rankColumns,
+  userIsPublicRankedSqlFor,
 } from '../cache/leaderboard'
 import { preparedPerDb } from '../lib/prepared'
-import { scoringKindOf } from './challenge-queries'
+import { modeOf, scoringKindOf } from './challenge-queries'
 import { getChallenge, getLeaderboardChallengeData } from './challenges'
 import { userNameSearchFilter } from './users'
 
@@ -16,18 +17,23 @@ type LeaderboardEntryRow = Pick<
   'id' | 'name' | 'division' | 'score' | 'globalRank' | 'divisionRank'
 >
 
-const leaderboardEntrySelection = {
+const leaderboardEntrySelection = (mode: CompetitionMode) => ({
   id: users.id,
   name: users.name,
-  score: users.score,
+  score: rankColumns[mode].score,
   division: users.division,
-  divisionRank: users.divisionRank,
-  globalRank: users.globalRank,
-}
+  divisionRank: rankColumns[mode].divisionRank,
+  globalRank: rankColumns[mode].globalRank,
+})
+
+// Jeopardy keeps its original statement names; other modes get a suffix.
+const statementName = (name: string, mode: CompetitionMode) =>
+  mode === CompetitionMode.JEOPARDY ? name : `${name}_${mode}`
 
 const hydrateLeaderboardEntries = async (
   db: DatabaseClient,
-  entries: LeaderboardEntryRow[]
+  entries: LeaderboardEntryRow[],
+  mode: CompetitionMode
 ) => {
   if (entries.length === 0) {
     return []
@@ -39,7 +45,8 @@ const hydrateLeaderboardEntries = async (
     userInfo,
   } = await getLeaderboardChallengeData(
     db,
-    entries.map(entry => entry.id)
+    entries.map(entry => entry.id),
+    mode
   )
 
   return entries.map(entry => {
@@ -68,13 +75,14 @@ export const searchLeaderboard = async (
   search: string,
   limit: number,
   offset: number,
-  division?: string
+  division?: string,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ) => {
   const searchFilter = userNameSearchFilter(search)
 
   const whereClause = and(
     searchFilter,
-    userIsPublicRankedSql,
+    userIsPublicRankedSqlFor(mode),
     division ? eq(users.division, division) : undefined
   )
 
@@ -85,7 +93,7 @@ export const searchLeaderboard = async (
       .where(whereClause)
       .then(takeUnique),
     db
-      .select(leaderboardEntrySelection)
+      .select(leaderboardEntrySelection(mode))
       .from(users)
       .where(whereClause)
       .orderBy(
@@ -98,51 +106,63 @@ export const searchLeaderboard = async (
 
   return {
     total: totalRow?.count ?? 0,
-    leaderboard: await hydrateLeaderboardEntries(db, matchingUsers),
+    leaderboard: await hydrateLeaderboardEntries(db, matchingUsers, mode),
   }
 }
 
-const divisionWhereClause = and(
-  userIsPublicRankedSql,
-  eq(users.division, sql.placeholder('division'))
-)
+const buildLeaderboardQueries = (db: DatabaseClient, mode: CompetitionMode) => {
+  const publicRanked = userIsPublicRankedSqlFor(mode)
+  const divisionWhereClause = and(
+    publicRanked,
+    eq(users.division, sql.placeholder('division'))
+  )
+  return {
+    count: db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(users)
+      .where(publicRanked)
+      .prepare(statementName('rctf_leaderboard_count', mode)),
+    divisionCount: db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(users)
+      .where(divisionWhereClause)
+      .prepare(statementName('rctf_leaderboard_count_division', mode)),
+    page: db
+      .select(leaderboardEntrySelection(mode))
+      .from(users)
+      .where(publicRanked)
+      .orderBy(leaderboardOrderSqlFor(mode))
+      .limit(sql.placeholder('limit'))
+      .offset(sql.placeholder('offset'))
+      .prepare(statementName('rctf_leaderboard_page', mode)),
+    divisionPage: db
+      .select(leaderboardEntrySelection(mode))
+      .from(users)
+      .where(divisionWhereClause)
+      .orderBy(leaderboardOrderSqlFor(mode))
+      .limit(sql.placeholder('limit'))
+      .offset(sql.placeholder('offset'))
+      .prepare(statementName('rctf_leaderboard_page_division', mode)),
+  }
+}
 
-const preparedLeaderboardQueries = preparedPerDb(db => ({
-  count: db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(users)
-    .where(userIsPublicRankedSql)
-    .prepare('rctf_leaderboard_count'),
-  divisionCount: db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(users)
-    .where(divisionWhereClause)
-    .prepare('rctf_leaderboard_count_division'),
-  page: db
-    .select(leaderboardEntrySelection)
-    .from(users)
-    .where(userIsPublicRankedSql)
-    .orderBy(leaderboardOrderSql)
-    .limit(sql.placeholder('limit'))
-    .offset(sql.placeholder('offset'))
-    .prepare('rctf_leaderboard_page'),
-  divisionPage: db
-    .select(leaderboardEntrySelection)
-    .from(users)
-    .where(divisionWhereClause)
-    .orderBy(leaderboardOrderSql)
-    .limit(sql.placeholder('limit'))
-    .offset(sql.placeholder('offset'))
-    .prepare('rctf_leaderboard_page_division'),
-}))
+const preparedLeaderboardQueries = {
+  [CompetitionMode.JEOPARDY]: preparedPerDb(db =>
+    buildLeaderboardQueries(db, CompetitionMode.JEOPARDY)
+  ),
+  [CompetitionMode.ADVENT]: preparedPerDb(db =>
+    buildLeaderboardQueries(db, CompetitionMode.ADVENT)
+  ),
+}
 
 export const getLeaderboardWithTotal = async (
   db: DatabaseClient,
   limit: number,
   offset: number,
-  division?: string
+  division?: string,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ) => {
-  const prepared = preparedLeaderboardQueries(db)
+  const prepared = preparedLeaderboardQueries[mode](db)
 
   const [totalRow, leaderboard] = await Promise.all([
     (division
@@ -158,7 +178,7 @@ export const getLeaderboardWithTotal = async (
 
   return {
     total: totalRow?.count ?? 0,
-    leaderboard: await hydrateLeaderboardEntries(db, leaderboard),
+    leaderboard: await hydrateLeaderboardEntries(db, leaderboard, mode),
   }
 }
 
@@ -175,8 +195,9 @@ export const getChallengeLeaderboardWithTotal = async (
     return { total: 0, leaderboard: [] }
   }
 
+  const mode = modeOf(challenge.data)
   const whereClause = and(
-    userIsPublicRankedSql,
+    userIsPublicRankedSqlFor(mode),
     division ? eq(users.division, division) : undefined,
     search ? userNameSearchFilter(search) : undefined
   )
@@ -197,7 +218,7 @@ export const getChallengeLeaderboardWithTotal = async (
       .where(whereClause)
       .then(takeUnique),
     db
-      .select(leaderboardEntrySelection)
+      .select(leaderboardEntrySelection(mode))
       .from(users)
       .innerJoin(solves, solveJoin)
       .where(whereClause)
@@ -208,7 +229,7 @@ export const getChallengeLeaderboardWithTotal = async (
 
   return {
     total: totalRow?.count ?? 0,
-    leaderboard: await hydrateLeaderboardEntries(db, leaderboard),
+    leaderboard: await hydrateLeaderboardEntries(db, leaderboard, mode),
   }
 }
 
@@ -218,11 +239,19 @@ type LeaderboardFilters = {
   division?: string
   search?: string
   challenge?: string
+  mode?: CompetitionMode
 }
 
 export const getLeaderboardWithFilters = (
   db: DatabaseClient,
-  { limit, offset, division, search, challenge }: LeaderboardFilters
+  {
+    limit,
+    offset,
+    division,
+    search,
+    challenge,
+    mode = CompetitionMode.JEOPARDY,
+  }: LeaderboardFilters
 ) => {
   if (challenge) {
     return getChallengeLeaderboardWithTotal(
@@ -236,8 +265,8 @@ export const getLeaderboardWithFilters = (
   }
 
   if (search) {
-    return searchLeaderboard(db, search, limit, offset, division)
+    return searchLeaderboard(db, search, limit, offset, division, mode)
   }
 
-  return getLeaderboardWithTotal(db, limit, offset, division)
+  return getLeaderboardWithTotal(db, limit, offset, division, mode)
 }

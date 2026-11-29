@@ -60,6 +60,9 @@ import {
 import {
   AdminTeamSortBy,
   AdminTeamStatus,
+  AdventDaySchema,
+  CompetitionModeSchema,
+  ModesSettingsSchema,
   ChallengeFileSchemaV2,
   ChallengePointsSchema,
   ChallengeScoringSchema,
@@ -568,6 +571,14 @@ export const UpdateChallengeRouteV2 = defineRoute({
         scoring: z
           .optional(ChallengeScoringSchema)
           .check(z.describe('Scoring algorithm configuration.')),
+        mode: z
+          .optional(CompetitionModeSchema)
+          .check(
+            z.describe(
+              'Competition mode; set on creation only (defaults to `jeopardy`).'
+            )
+          ),
+        adventDay: z.optional(AdventDaySchema),
       })
       .check(z.describe('Challenge fields to update.')),
   }),
@@ -780,6 +791,11 @@ const AdminSettingsUpdateBody = z.object({
         z.nullish(z.string()),
         'https://rctf.osec.io/logo-dark.png'
       ).check(z.describe('Dark-theme logo URL.')),
+      modes: z.nullish(
+        ModesSettingsSchema.check(
+          z.describe('Competition modes (jeopardy, advent) and their options.')
+        )
+      ),
     })
     .check(z.describe('Settings fields to update.')),
 })

@@ -12,7 +12,10 @@
   import { useCurrentUser } from '$lib/query/user'
   import Dialog from '$lib/ui/dialog.svelte'
   import Splitter from '$lib/ui/splitter.svelte'
+  import { getCompetitionMode } from '$lib/utils/competition-mode'
   import { handlePaneArrowKey } from '$lib/utils/pane-keynav'
+  import { CompetitionMode } from '@rctf/types'
+  import AdventCalendar from '../advent/advent-calendar.svelte'
   import { tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import ChallengeDetails from './details/details.svelte'
@@ -43,7 +46,8 @@
   const WIDE_MIN_WIDTH = 1280
 
   const queryClient = useQueryClient()
-  const challengesQuery = useChallenges()
+  const mode = getCompetitionMode()
+  const challengesQuery = useChallenges(() => mode)
   const userQuery = useCurrentUser()
 
   const challenges = $derived(challengesQuery.data ?? [])
@@ -182,7 +186,11 @@
 
 {#snippet listPane(props: ChallengeListProps)}
   <challenges-list-slot>
-    <ChallengesList {...props} />
+    {#if mode === CompetitionMode.ADVENT}
+      <AdventCalendar {...props} />
+    {:else}
+      <ChallengesList {...props} />
+    {/if}
   </challenges-list-slot>
 {/snippet}
 
@@ -205,7 +213,12 @@
       presentation="drawer"
       flush
     >
-      <drawer-body tabindex="-1">{@render detailPane(detailProps)}</drawer-body>
+      <!-- the drawer is portaled out of the page, so it carries the skin itself -->
+      <drawer-body
+        tabindex="-1"
+        data-skin={mode === CompetitionMode.ADVENT ? 'advent' : undefined}
+        >{@render detailPane(detailProps)}</drawer-body
+      >
     </Dialog>
   </challenges-page>
 {:else}

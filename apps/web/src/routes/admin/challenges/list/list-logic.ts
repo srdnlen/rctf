@@ -1,5 +1,5 @@
 import type { AdminChallenge } from '@rctf/types'
-import { ChallengeScoringKind } from '@rctf/types'
+import { ChallengeScoringKind, CompetitionMode } from '@rctf/types'
 import { normalizeSearchText, searchMatches } from '$lib/filters/ui'
 import { compareCategories, getCategoryKeyOrAlias } from '$lib/utils/categories'
 
@@ -32,10 +32,18 @@ export function groupChallenges(challenges: AdminChallenge[]): CategoryGroup[] {
   return result
 }
 
+export type ModeFilter = CompetitionMode | 'all'
+
 export function filterChallenges(
   challenges: AdminChallenge[],
-  query: string
+  query: string,
+  mode: ModeFilter = 'all'
 ): AdminChallenge[] {
+  if (mode !== 'all') {
+    challenges = challenges.filter(
+      challenge => (challenge.mode ?? CompetitionMode.JEOPARDY) === mode
+    )
+  }
   const needle = normalizeSearchText(query)
   if (!needle) {
     return challenges

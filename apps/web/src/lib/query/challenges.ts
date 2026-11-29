@@ -1,6 +1,7 @@
 import {
   AdminBotJobStatus,
   BadInstancerError,
+  CompetitionMode,
   GetAdminBotJobHistoryRouteV2,
   GetAdminBotJobStatusRouteV2,
   GetAdminChallengeSolvesRouteV2,
@@ -25,7 +26,7 @@ import {
 } from '@tanstack/svelte-query'
 import { apiRequest } from '$lib/api'
 import { ApiError, unwrapData } from '$lib/query/core'
-import { queryKeys } from '$lib/query/keys'
+import { modeKey, queryKeys } from '$lib/query/keys'
 import { instancePollInterval } from '$lib/utils/instancer'
 
 const INFINITE_PAGE_SIZE = 100
@@ -70,17 +71,28 @@ export function getNextOffset(
   return nextOffset < total ? nextOffset : undefined
 }
 
-export const challengesQueryOptions = queryOptions({
-  queryKey: queryKeys.challenges,
-  queryFn: async () => {
-    const response = await apiRequest(GetChallengesRouteV2)
-    return unwrapData(response, GoodChallengesV2)
-  },
-  refetchInterval: 30 * 1000,
-})
+export function challengesQueryOptionsFor(mode: CompetitionMode) {
+  return queryOptions({
+    queryKey: modeKey(mode, queryKeys.challenges),
+    queryFn: async () => {
+      const response = await apiRequest(
+        GetChallengesRouteV2,
+        mode === CompetitionMode.JEOPARDY ? undefined : { mode }
+      )
+      return unwrapData(response, GoodChallengesV2)
+    },
+    refetchInterval: 30 * 1000,
+  })
+}
 
-export function useChallenges() {
-  return createQuery(() => challengesQueryOptions)
+export const challengesQueryOptions = challengesQueryOptionsFor(
+  CompetitionMode.JEOPARDY
+)
+
+export function useChallenges(
+  mode: () => CompetitionMode = () => CompetitionMode.JEOPARDY
+) {
+  return createQuery(() => challengesQueryOptionsFor(mode()))
 }
 
 export function challengeScoresQueryOptions(
@@ -303,6 +315,13 @@ export function invalidateAfterSolve(
   // FIXME(es3n1n): Small delay to allow the server's leaderboard worker to update the cache
   setTimeout(() => {
     queryClient.refetchQueries({ queryKey: queryKeys.challenges, exact: true })
+    queryClient.refetchQueries({
+      queryKey: modeKey(CompetitionMode.ADVENT, queryKeys.challenges),
+      exact: true,
+    })
+    queryClient.invalidateQueries({
+      queryKey: modeKey(CompetitionMode.ADVENT, queryKeys.fullLeaderboard),
+    })
     queryClient.refetchQueries({ queryKey: queryKeys.userSelf, exact: true })
     queryClient.invalidateQueries({ queryKey: queryKeys.fullLeaderboard })
     queryClient.invalidateQueries({

@@ -11,6 +11,9 @@ import {
   sponsorPayload,
   sponsorsReducer,
   validateTiming,
+  formatReleaseTimeLocal,
+  parseReleaseTimeLocal,
+  validateModes,
   type SettingsFormState,
   type SponsorsState,
 } from '$routes/admin/settings/settings-model'
@@ -25,8 +28,66 @@ function cleanState(): SettingsFormState {
     homeContent: { value: '', dirty: false },
     meta: { description: '', imageUrl: '', dirty: false },
     sponsors: { list: [], dirty: false },
+    modes: {
+      adventEnabled: false,
+      startTime: null,
+      releaseTime: null,
+      dirty: false,
+    },
   }
 }
+
+describe('modes settings', () => {
+  const defaults = {
+    modes: {
+      advent: { enabled: false },
+    },
+  }
+
+  it('sends the whole modes object when edited', () => {
+    const state = cleanState()
+    state.modes = {
+      ...state.modes,
+      adventEnabled: true,
+      startTime: 1000,
+      releaseTime: '17:00',
+      dirty: true,
+    }
+    expect(buildPatch(state, defaults)).toEqual({
+      modes: {
+        advent: {
+          enabled: true,
+          startTime: 1000,
+          releaseTime: '17:00',
+        },
+      },
+    })
+  })
+
+  it('sends null when modes land back on the defaults', () => {
+    const state = cleanState()
+    state.modes.dirty = true
+    expect(buildPatch(state, defaults)).toEqual({ modes: null })
+  })
+
+  it('needs a start before enabling', () => {
+    const modes = cleanState().modes
+    expect(validateModes(modes)).toBeNull()
+    expect(validateModes({ ...modes, adventEnabled: true })).not.toBeNull()
+    expect(
+      validateModes({ ...modes, adventEnabled: true, startTime: 1000 })
+    ).toBeNull()
+  })
+
+  it('round-trips the UTC release time through local time', () => {
+    const start = Date.UTC(2026, 11, 1)
+    const local = formatReleaseTimeLocal('17:30', start)
+    expect(local).toMatch(/^\d\d:\d\d$/)
+    expect(parseReleaseTimeLocal(local, start)).toBe('17:30')
+    expect(formatReleaseTimeLocal(null, start)).toBe('')
+    expect(parseReleaseTimeLocal('', start)).toBeNull()
+  })
+})
 
 describe('buildPatch', () => {
   it('returns an empty patch when nothing was touched', () => {

@@ -37,6 +37,9 @@ export const GoodChallengesV2 = response('goodChallengesV2', {
       tags: z
         .nullable(z.array(z.string()))
         .check(z.describe('Challenge tags shown to players.')),
+      adventDay: z
+        .optional(z.int())
+        .check(z.describe('Advent calendar day; only on `mode=advent` lists.')),
       instancerLifetime: z
         .nullable(z.number())
         .check(

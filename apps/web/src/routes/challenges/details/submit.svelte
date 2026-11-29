@@ -14,6 +14,7 @@
     IconSignIn,
   } from '$lib/icons'
   import { useClientConfig } from '$lib/query/config'
+  import { getCompetitionMode, modeTiming } from '$lib/utils/competition-mode'
   import { useCurrentUser } from '$lib/query/user'
   import { toast } from '$lib/toast'
   import Button from '$lib/ui/button.svelte'
@@ -36,7 +37,10 @@
     clientConfig?.flagFormatPlaceholder ?? 'flag{...}'
   )
 
-  const endTime = $derived(clientConfig?.endTime ?? Number.POSITIVE_INFINITY)
+  const mode = getCompetitionMode()
+  const endTime = $derived(
+    modeTiming(clientConfig, mode)?.endTime ?? Number.POSITIVE_INFINITY
+  )
 
   const userQuery = useCurrentUser()
   const isAuthenticated = $derived(userQuery.data != null)

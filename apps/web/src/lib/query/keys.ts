@@ -1,3 +1,4 @@
+import { CompetitionMode } from '@rctf/types'
 import type {
   FilterAdminSubmissionsRouteV2,
   FilterAdminUsersRouteV2,
@@ -16,6 +17,12 @@ export type AdminSubmissionsQueryParams = Pick<
   'limit' | 'sortBy' | 'sortOrder' | 'challengeSearch' | 'teamSearch'
 > &
   RouteBody<typeof FilterAdminSubmissionsRouteV2>
+
+// Jeopardy keeps the original keys; other modes are namespaced under their name.
+export const modeKey = <const K extends readonly unknown[]>(
+  mode: CompetitionMode,
+  key: K
+) => (mode === CompetitionMode.JEOPARDY ? key : ([mode, ...key] as const))
 
 export const queryKeys = {
   clientConfig: ['clientConfig'] as const,

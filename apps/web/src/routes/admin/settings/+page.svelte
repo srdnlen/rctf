@@ -19,6 +19,7 @@
   import { toast } from '$lib/toast'
   import Button from '$lib/ui/button.svelte'
   import Card from '$lib/ui/card.svelte'
+  import Checkbox from '$lib/ui/checkbox.svelte'
   import Field from '$lib/ui/field.svelte'
   import Input from '$lib/ui/input.svelte'
   import Spinner from '$lib/ui/spinner.svelte'
@@ -30,11 +31,14 @@
     buildPatch,
     clearDirty,
     formatDatetimeLocal,
+    formatReleaseTimeLocal,
     groupMatchesDefaults,
     initialFormState,
     parseDatetimeLocal,
+    parseReleaseTimeLocal,
     resetGroup,
     sponsorsReducer,
+    validateModes,
     validateTiming,
     type SettingsFormState,
     type SponsorAction,
@@ -98,6 +102,7 @@
         )
       : null
   )
+  const modesError = $derived(form ? validateModes(form.modes) : null)
   const selectedSponsor = $derived(form?.sponsors.list[sponsorSelected])
 
   function markGroup(key: keyof SettingsFormState) {
@@ -114,6 +119,11 @@
   function resetTiming() {
     if (!form || !defaults) return
     form.timing = resetGroup(defaults, 'timing')
+  }
+
+  function resetModes() {
+    if (!form || !defaults) return
+    form.modes = resetGroup(defaults, 'modes')
   }
 
   function resetLogo() {
@@ -217,6 +227,10 @@
     )
     if (error) {
       toast.error(error)
+      return
+    }
+    if (form.modes.dirty && modesError) {
+      toast.error(modesError)
       return
     }
     const patch = buildPatch(form, defaults)
@@ -352,6 +366,62 @@
           </timing-grid>
           {#if timingError}
             <field-error role="alert">{timingError}</field-error>
+          {/if}
+        </group-body>
+      </settings-group>
+
+      <settings-group>
+        {@render groupHeader('Advent of Cyber', resetModes)}
+        <group-body>
+          <Checkbox
+            checked={settingsForm.modes.adventEnabled}
+            onchange={e => {
+              settingsForm.modes.adventEnabled = e.currentTarget.checked
+              markGroup('modes')
+            }}>Enabled</Checkbox
+          >
+          <timing-grid>
+            <Field label="CTF start (local time)">
+              {#snippet children({ id, describedBy })}
+                <Input
+                  {id}
+                  aria-describedby={describedBy}
+                  type="datetime-local"
+                  value={formatDatetimeLocal(settingsForm.modes.startTime)}
+                  onchange={e => {
+                    settingsForm.modes.startTime = parseDatetimeLocal(
+                      e.currentTarget.value
+                    )
+                    markGroup('modes')
+                  }}
+                />
+              {/snippet}
+            </Field>
+            <Field
+              label="Daily challenge release (local time, default: CTF start time)"
+            >
+              {#snippet children({ id, describedBy })}
+                <Input
+                  {id}
+                  aria-describedby={describedBy}
+                  type="time"
+                  value={formatReleaseTimeLocal(
+                    settingsForm.modes.releaseTime,
+                    settingsForm.modes.startTime
+                  )}
+                  onchange={e => {
+                    settingsForm.modes.releaseTime = parseReleaseTimeLocal(
+                      e.currentTarget.value,
+                      settingsForm.modes.startTime
+                    )
+                    markGroup('modes')
+                  }}
+                />
+              {/snippet}
+            </Field>
+          </timing-grid>
+          {#if modesError}
+            <field-error role="alert">{modesError}</field-error>
           {/if}
         </group-body>
       </settings-group>

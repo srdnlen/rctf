@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
+    ADVENT_DAY_MAX,
     ChallengeScoringKind,
+    CompetitionMode,
     DynamicScoringTransport,
     type InstancerConfig,
   } from '@rctf/types'
@@ -15,7 +17,7 @@
     IconTrash,
     IconTrophy,
   } from '$lib/icons'
-  import { useFlagProviders } from '$lib/query/admin'
+  import { useAdminChallenges, useFlagProviders } from '$lib/query/admin'
   import { useClientConfig } from '$lib/query/config'
   import Button from '$lib/ui/button.svelte'
   import Input from '$lib/ui/input.svelte'
@@ -24,6 +26,7 @@
   import Tabs from '$lib/ui/tabs.svelte'
   import TagInput from '$lib/ui/tag-input.svelte'
   import Tooltip from '$lib/ui/tooltip.svelte'
+  import { formatLocalTime } from '$lib/utils/time'
   import {
     blankFlagEntry,
     DEFAULT_FLAG_PROVIDER,
@@ -292,6 +295,54 @@
     },
   ])
 
+  const isAdvent = $derived(form.mode === CompetitionMode.ADVENT)
+  // mode is immutable server-side once the challenge exists
+  const modeLocked = $derived(challengeId !== null)
+  const modeLabel = $derived(isAdvent ? 'Advent of Cyber' : 'Jeopardy')
+  const modeItems = $derived<MenuItem[]>([
+    {
+      value: CompetitionMode.JEOPARDY,
+      label: 'Jeopardy',
+      checked: !isAdvent,
+      onSelect: () => onFieldChange('mode', CompetitionMode.JEOPARDY),
+    },
+    {
+      value: CompetitionMode.ADVENT,
+      label: 'Advent of Cyber',
+      checked: isAdvent,
+      onSelect: () => {
+        onFieldChange('mode', CompetitionMode.ADVENT)
+        if (isDynamic) changeScoringKind(ChallengeScoringKind.DECAY)
+      },
+    },
+  ])
+
+  const adminChallengesQuery = useAdminChallenges(() => isAdvent)
+  const takenDays = $derived(
+    new Set(
+      (adminChallengesQuery.data ?? [])
+        .filter(c => c.mode === CompetitionMode.ADVENT && c.id !== challengeId)
+        .map(c => c.adventDay)
+    )
+  )
+  const dayItems = $derived<MenuItem[]>(
+    Array.from({ length: ADVENT_DAY_MAX }, (_, i) => i + 1)
+      .filter(day => !takenDays.has(day))
+      .map(day => ({
+        value: String(day),
+        label: `Day ${day}`,
+        checked: form.adventDay === day,
+        onSelect: () => onFieldChange('adventDay', day),
+      }))
+  )
+  const adventReleaseTime = $derived(
+    form.adventDay === null
+      ? null
+      : (clientConfigQuery.data?.modes.advent.releaseTimes[
+          form.adventDay - 1
+        ] ?? null)
+  )
+
   const visibilityItems = $derived<MenuItem[]>([
     {
       value: 'visible',
@@ -507,7 +558,11 @@
                         >(locked: challenge has solves)</field-hint
                       >{/if}
                   </field-label>
-                  {#if kindLocked}
+                  {#if isAdvent}
+                    <button type="button" data-field-trigger data-disabled>
+                      Decay
+                    </button>
+                  {:else if kindLocked}
                     <Tooltip
                       label="Delete all solves before changing the scoring kind."
                     >
@@ -640,31 +695,74 @@
 
                 <form-field>
                   <field-label>
-                    Release time
-                    {#if form.releaseTime !== null}
-                      <label-action>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          {disabled}
-                          onclick={() => onFieldChange('releaseTime', null)}
-                        >
-                          Clear
-                        </Button>
-                      </label-action>
-                    {/if}
+                    Mode
+                    {#if modeLocked}<field-hint
+                        >(fixed after creation)</field-hint
+                      >{/if}
                   </field-label>
-                  <Input
-                    type="datetime-local"
-                    value={releaseTimeToInput(form.releaseTime)}
-                    {disabled}
-                    onchange={e =>
-                      onFieldChange(
-                        'releaseTime',
-                        inputToReleaseTime(e.currentTarget.value)
-                      )}
-                  />
+                  {#if modeLocked}
+                    <button type="button" data-field-trigger data-disabled>
+                      {modeLabel}
+                    </button>
+                  {:else}
+                    <FieldSelect
+                      label={modeLabel}
+                      items={modeItems}
+                      {disabled}
+                    />
+                  {/if}
                 </form-field>
+
+                {#if isAdvent}
+                  <form-field data-invalid={errors.adventDay ? '' : undefined}>
+                    <field-label>
+                      Advent day
+                      {#if adventReleaseTime !== null}<field-hint
+                          >(opens {formatLocalTime(
+                            adventReleaseTime
+                          )})</field-hint
+                        >{/if}
+                    </field-label>
+                    <FieldSelect
+                      label={form.adventDay === null
+                        ? 'Pick a day'
+                        : `Day ${form.adventDay}`}
+                      items={dayItems}
+                      {disabled}
+                    />
+                    {#if errors.adventDay}<field-error
+                        >{errors.adventDay}</field-error
+                      >{/if}
+                  </form-field>
+                {:else}
+                  <form-field>
+                    <field-label>
+                      Release time
+                      {#if form.releaseTime !== null}
+                        <label-action>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            {disabled}
+                            onclick={() => onFieldChange('releaseTime', null)}
+                          >
+                            Clear
+                          </Button>
+                        </label-action>
+                      {/if}
+                    </field-label>
+                    <Input
+                      type="datetime-local"
+                      value={releaseTimeToInput(form.releaseTime)}
+                      {disabled}
+                      onchange={e =>
+                        onFieldChange(
+                          'releaseTime',
+                          inputToReleaseTime(e.currentTarget.value)
+                        )}
+                    />
+                  </form-field>
+                {/if}
               </section-fields>
             </Section>
 

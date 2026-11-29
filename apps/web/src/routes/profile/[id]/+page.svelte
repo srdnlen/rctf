@@ -2,38 +2,30 @@
   import { page } from '$app/state'
   import { IconQuestion } from '$lib/icons'
   import { useClientConfig } from '$lib/query/config'
-  import {
-    PUBLIC_GRAPH_CACHING,
-    useLeaderboardChallenges,
-    useSelfUserGraph,
-  } from '$lib/query/leaderboard'
+  import { PUBLIC_GRAPH_CACHING } from '$lib/query/leaderboard'
   import { useUserById } from '$lib/query/user'
   import Button from '$lib/ui/button.svelte'
   import StatusCard from '$lib/ui/status-card.svelte'
-  import { toChallengeInfos } from '../analytics/analytics-data'
   import ProfileAnalytics from '../analytics/analytics.svelte'
-  import type { GraphSampleInput } from '../analytics/graph-data'
   import ProfileHeader from '../profile-header.svelte'
+  import { createProfileMode } from '../profile-mode.svelte'
   import ProfileShell from '../shell.svelte'
   import ProfileSolves from '../solves/solves.svelte'
 
   const userId = $derived(page.params.id ?? '')
   const userQuery = useUserById(() => userId)
   const configQuery = useClientConfig()
-  const challengesQuery = useLeaderboardChallenges()
 
   const user = $derived(userQuery.data)
   const clientConfig = $derived(configQuery.data)
   const ctfName = $derived(clientConfig?.ctfName)
 
-  const challenges = $derived(toChallengeInfos(challengesQuery.data))
-
-  const graphQuery = useSelfUserGraph(
-    () => user?.globalPlace ?? null,
+  const profileMode = createProfileMode(
+    () => user,
+    () => clientConfig,
     () => userId,
     PUBLIC_GRAPH_CACHING
   )
-  const graphData = $derived<GraphSampleInput | null>(graphQuery.data ?? null)
 
   const tabs = [
     { value: 'challenges', label: 'Challenges' },
@@ -71,28 +63,34 @@
 
   {#snippet header()}
     {#if user && clientConfig}
-      <ProfileHeader {user} divisions={clientConfig.divisions} />
+      <ProfileHeader
+        {user}
+        divisions={clientConfig.divisions}
+        mode={profileMode.mode}
+        onModeChange={mode => (profileMode.mode = mode)}
+      />
     {/if}
   {/snippet}
 
   {#snippet panel(tab: string)}
-    {#if user && clientConfig}
+    {#if user && clientConfig && profileMode.clientConfig}
+      {@const modeConfig = profileMode.clientConfig}
       {#if tab === 'challenges'}
         <ProfileSolves
-          {challenges}
-          solves={user.solves}
-          dynamicScores={user.dynamicScores}
-          showUnsolved={challenges.length > 0}
-          ctfStartTime={clientConfig.startTime}
+          challenges={profileMode.challenges}
+          solves={profileMode.solves}
+          dynamicScores={profileMode.dynamicScores}
+          showUnsolved={profileMode.challenges.length > 0}
+          ctfStartTime={modeConfig.startTime}
         />
       {:else if tab === 'analytics'}
         <ProfileAnalytics
-          solves={user.solves}
-          dynamicScores={user.dynamicScores}
-          {graphData}
-          {clientConfig}
-          {challenges}
-          splitDynamicScore={user.dynamicScores.length > 0}
+          solves={profileMode.solves}
+          dynamicScores={profileMode.dynamicScores}
+          graphData={profileMode.graphData}
+          clientConfig={modeConfig}
+          challenges={profileMode.challenges}
+          splitDynamicScore={profileMode.dynamicScores.length > 0}
         />
       {/if}
     {/if}

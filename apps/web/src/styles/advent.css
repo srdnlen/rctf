@@ -1,0 +1,361 @@
+/* Advent of Cyber skin. Every rule is scoped to [data-skin='advent'] so the
+   rest of the site keeps its original look even after this file is loaded. */
+
+[data-skin='advent'] {
+  --advent-pine: light-dark(#1f7a4d, #3fae78);
+  --advent-holly: light-dark(#b8323a, #e0575d);
+  --advent-gold: light-dark(#b8862a, #e8b63a);
+  --advent-snow: light-dark(#ffffff, #f5f7fa);
+
+  --background-l0: light-dark(
+    color-mix(in oklab, var(--gray-1) 94%, var(--jade-3)),
+    color-mix(in oklab, var(--gray-1) 92%, var(--jade-2))
+  );
+  --background-l1: light-dark(
+    color-mix(in oklab, var(--gray-3) 90%, var(--jade-4)),
+    color-mix(in oklab, var(--gray-2) 88%, var(--jade-3))
+  );
+  --background-l2: light-dark(
+    color-mix(in oklab, var(--gray-4) 88%, var(--jade-5)),
+    color-mix(in oklab, var(--gray-3) 86%, var(--jade-4))
+  );
+  --background-l3: light-dark(
+    color-mix(in oklab, var(--gray-5) 86%, var(--jade-6)),
+    color-mix(in oklab, var(--gray-4) 84%, var(--jade-5))
+  );
+  --background-l4: light-dark(
+    color-mix(in oklab, var(--gray-6) 86%, var(--jade-6)),
+    color-mix(in oklab, var(--gray-5) 84%, var(--jade-5))
+  );
+  --background-l5: light-dark(
+    color-mix(in oklab, var(--gray-7) 86%, var(--jade-7)),
+    color-mix(in oklab, var(--gray-6) 84%, var(--jade-6))
+  );
+  --border: color-mix(in oklab, var(--gray-6) 75%, var(--jade-7));
+  --ring: var(--advent-gold);
+
+  --background-accent: var(--red-4);
+  --background-accent-hover: var(--red-5);
+  --foreground-accent: var(--red-11);
+  --background-success: var(--jade-3);
+  --foreground-success: var(--jade-11);
+
+  --background-self-l0: var(--red-3);
+  --background-self-l1: var(--red-4);
+  --foreground-self-l0: var(--red-11);
+  --foreground-self-l1: var(--red-a11);
+
+  --foreground-first: var(--red-9);
+  --foreground-second: var(--jade-9);
+  --foreground-third: var(--amber-9);
+  --foreground-fourth: var(--crimson-9);
+  --foreground-fifth: var(--green-9);
+  --foreground-sixth: var(--yellow-9);
+  --foreground-seventh: var(--teal-9);
+  --foreground-eighth: var(--orange-9);
+  --foreground-ninth: var(--lime-9);
+  --foreground-tenth: var(--pink-9);
+
+  --foreground-prose-link: var(--red-11);
+
+  --advent-paper: #a8262f;
+  --advent-paper-stripe: #b22e37;
+  --advent-ribbon: #e8b63a;
+  --advent-ink: #fbf7ee;
+
+  /* Full-height pages subtract --header-height; the night strip sits under the nav. */
+  --advent-nav-height: 4.5rem;
+  --advent-sky-height: 3rem;
+  --header-height: calc(var(--advent-nav-height) + var(--advent-sky-height));
+}
+
+/* Snowy night under the navigation: sky, stars and moon in the background,
+   hills on ::after, falling snow on ::before, Santa's sleigh in between. */
+[data-skin='advent'] advent-sky {
+  position: relative;
+  z-index: 2;
+  display: block;
+  flex-shrink: 0;
+  block-size: var(--advent-sky-height);
+  overflow-x: clip;
+  pointer-events: none;
+  background:
+    radial-gradient(
+        circle at calc(100% - 4rem) 1rem,
+        #f6f1d5 0.5rem,
+        transparent 0.55rem
+      )
+      no-repeat,
+    radial-gradient(
+        circle at calc(100% - 4rem) 1rem,
+        rgb(246 241 213 / 0.22) 0.9rem,
+        transparent 1.6rem
+      )
+      no-repeat,
+    radial-gradient(1px 1px at 18px 6px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 74px 18px, #dfe8ff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 121px 9px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 163px 24px, #fff 50%, transparent 51%),
+    linear-gradient(to bottom, #081428, #1a2f57);
+  background-size:
+    auto,
+    auto,
+    190px 48px,
+    190px 48px,
+    190px 48px,
+    190px 48px,
+    auto;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  &::after {
+    background: url('../lib/assets/advent/night-hills.svg') repeat-x left
+      bottom / auto 1.35rem;
+  }
+
+  &::before {
+    z-index: 2;
+    background-image:
+      radial-gradient(1.5px 1.5px at 12px 10px, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 58px 30px, #fff 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 97px 4px, #fff 50%, transparent 51%);
+    background-size: 120px 48px;
+    opacity: 0.85;
+    animation: advent-sky-snow 6s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      animation: none;
+    }
+  }
+}
+
+@keyframes advent-sky-snow {
+  from {
+    background-position: 0 0;
+  }
+
+  to {
+    background-position: 24px 48px;
+  }
+}
+
+/* Santa's sleigh crosses the night sky now and then, right to left. */
+[data-skin='advent'] advent-sleigh {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0.125rem;
+  inset-inline-start: 0;
+  inline-size: 8.5rem;
+  block-size: 2rem;
+  background: url('../lib/assets/advent/sleigh.svg') no-repeat center / contain;
+  translate: 100vw 0;
+  animation:
+    advent-sleigh-fly 40s linear infinite,
+    advent-sleigh-bob 1.4s ease-in-out infinite alternate;
+
+  @media (prefers-reduced-motion: reduce) {
+    inset-inline: auto 7rem;
+    translate: none;
+    animation: none;
+  }
+}
+
+@keyframes advent-sleigh-fly {
+  0% {
+    translate: 100vw 0;
+  }
+
+  /* the rest of the cycle it waits off screen */
+  55%,
+  100% {
+    translate: -100% 0;
+  }
+}
+
+@keyframes advent-sleigh-bob {
+  from {
+    transform: translateY(-0.125rem);
+  }
+
+  to {
+    transform: translateY(0.125rem);
+  }
+}
+
+/* Challenge details: the header is the lid of a wrapped present. */
+[data-skin='advent'] details-header {
+  position: relative;
+  color: var(--advent-ink);
+  background:
+    linear-gradient(
+        to right,
+        transparent 0.75rem,
+        var(--advent-ribbon) 0.75rem 1.375rem,
+        transparent 1.375rem
+      )
+      no-repeat,
+    repeating-linear-gradient(
+      135deg,
+      var(--advent-paper) 0 0.875rem,
+      var(--advent-paper-stripe) 0.875rem 1.75rem
+    );
+
+  /* bow tied on the ribbon */
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block-start: -0.25rem;
+    inset-inline-start: -0.125rem;
+    inline-size: 2.5rem;
+    block-size: 1.75rem;
+    background: url('../lib/assets/advent/bow.svg') no-repeat center / contain;
+  }
+
+  h2 {
+    color: var(--advent-ink);
+  }
+
+  header-meta {
+    color: color-mix(in oklab, var(--advent-ink) 78%, transparent);
+  }
+
+  [data-slot='points'] {
+    color: var(--advent-ribbon);
+  }
+
+  [data-slot='solves'] {
+    color: color-mix(in oklab, var(--advent-ink) 78%, transparent);
+  }
+}
+
+/* "Day N" gift tag above the challenge name */
+[data-skin='advent'] header-main[data-advent-day]::before {
+  content: 'Day ' attr(data-advent-day);
+  align-self: flex-start;
+  padding: 0.125rem 0.75rem 0.125rem 1.125rem;
+  color: var(--advent-pine);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: url('../lib/assets/advent/gift-tag.svg') no-repeat center / 100%
+    100%;
+}
+
+[data-skin='advent'] details-tabs [data-part='trigger'][data-selected] {
+  box-shadow: inset 0 3px 0 var(--advent-ribbon);
+}
+
+/* Snowdrift along the top of the submit footer */
+[data-skin='advent'] details-footer {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block-start: -0.5rem;
+    inset-inline: 0;
+    block-size: 0.75rem;
+    background:
+      linear-gradient(var(--advent-snow), var(--advent-snow)) bottom / 100% 35%
+        no-repeat,
+      radial-gradient(
+          ellipse 50% 100% at 50% 100%,
+          var(--advent-snow) 97%,
+          transparent
+        )
+        repeat-x 0 0 / 2.5rem 100%;
+    filter: drop-shadow(0 -1px 0 var(--border));
+    pointer-events: none;
+  }
+}
+
+[data-skin='advent'] submit-row button[type='submit'] {
+  color: var(--advent-ink);
+  background: var(--advent-paper);
+
+  &:hover:enabled {
+    background: var(--advent-paper-stripe);
+  }
+}
+
+/* Scoreboard: baubles for the podium, a candy-cane edge for your own row. */
+[data-skin='advent']
+  row-team:is([data-rank='first'], [data-rank='second'], [data-rank='third'])
+  team-rank
+  strong::before {
+  content: '';
+  display: inline-block;
+  inline-size: 0.625rem;
+  block-size: 0.75rem;
+  margin-inline-end: 0.25rem;
+  background: var(--rank-fg-l0);
+  mask: url('../lib/assets/advent/bauble.svg') no-repeat center / contain;
+}
+
+[data-skin='advent'] scores-page row-team[data-current]::before {
+  background:
+    repeating-linear-gradient(
+        -45deg,
+        var(--advent-ink) 0 0.25rem,
+        var(--advent-paper) 0.25rem 0.5rem
+      )
+      left / 0.3rem 100% no-repeat,
+    var(--background-self-l0);
+}
+
+/* Falling snow over the advent pages: two flake layers drifting at different
+   speeds; pointer-events off so it never blocks the page. Each animation moves
+   by one tile so the loop is seamless. */
+[data-skin='advent'] advent-snow {
+  --flake: light-dark(rgb(98 128 166 / 0.45), rgb(255 255 255 / 0.55));
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--layer-nav) - 1);
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle 1.5px at 30px 40px, var(--flake) 70%, transparent),
+    radial-gradient(circle 2px at 150px 110px, var(--flake) 70%, transparent),
+    radial-gradient(circle 1px at 240px 20px, var(--flake) 70%, transparent),
+    radial-gradient(circle 2.5px at 90px 210px, var(--flake) 70%, transparent),
+    radial-gradient(circle 1.5px at 270px 250px, var(--flake) 70%, transparent),
+    radial-gradient(circle 1px at 200px 170px, var(--flake) 70%, transparent);
+  background-size: 300px 300px;
+  animation: advent-snowfall-far 24s linear infinite;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(circle 2.5px at 40px 60px, var(--flake) 70%, transparent),
+      radial-gradient(circle 3px at 160px 20px, var(--flake) 70%, transparent),
+      radial-gradient(circle 2px at 110px 150px, var(--flake) 70%, transparent);
+    background-size: 200px 200px;
+    animation: advent-snowfall-near 11s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &::before {
+      animation: none;
+    }
+  }
+}
+
+@keyframes advent-snowfall-far {
+  to {
+    background-position: 60px 300px;
+  }
+}
+
+@keyframes advent-snowfall-near {
+  to {
+    background-position: -40px 200px;
+  }
+}

@@ -3,7 +3,11 @@ import type {
   AdminChallengeDetail,
   InstancerConfig,
 } from '@rctf/types'
-import { ChallengeScoringKind, DynamicScoringTransport } from '@rctf/types'
+import {
+  ChallengeScoringKind,
+  CompetitionMode,
+  DynamicScoringTransport,
+} from '@rctf/types'
 
 export interface AdminBotConfig {
   enabled: boolean
@@ -54,6 +58,8 @@ export interface EditorForm {
   hidden: boolean
   releaseTime: number | null
   scoring: ScoringConfig
+  mode: CompetitionMode
+  adventDay: number | null
 }
 
 export type EditorMode =
@@ -99,6 +105,8 @@ export function defaultForm(): EditorForm {
     hidden: false,
     releaseTime: null,
     scoring: { kind: ChallengeScoringKind.DECAY },
+    mode: CompetitionMode.JEOPARDY,
+    adventDay: null,
   }
 }
 
@@ -155,6 +163,8 @@ function seedForm(source: AdminChallenge | AdminChallengeDetail): EditorForm {
     hidden: source.hidden ?? false,
     releaseTime: source.releaseTime ?? null,
     scoring: scoringFromServer(source.scoring),
+    mode: source.mode ?? CompetitionMode.JEOPARDY,
+    adventDay: source.adventDay ?? null,
   }
 }
 

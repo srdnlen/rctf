@@ -46,6 +46,7 @@ export const GetInstanceStatusRouteV2 = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -72,6 +73,7 @@ export const CreateInstanceRouteV2 = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -86,6 +88,7 @@ export const DeleteInstanceRouteV2 = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -112,6 +115,7 @@ export const ExtendInstanceRouteV2 = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -133,6 +137,7 @@ export const RunInstanceActionRouteV2 = defineRoute({
     action: z.string().check(z.describe('Instancer action name.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -146,6 +151,7 @@ export const GetAdminBotConfigRouteV2 = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -160,6 +166,7 @@ export const GetAdminBotJobStatusRouteV2 = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -174,6 +181,7 @@ export const GetAdminBotJobHistoryRouteV2 = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -189,6 +197,7 @@ export const GetAdminBotJobLogsRouteV2 = defineRoute({
     jobId: z.string().check(z.describe('Admin-bot job ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })
 
@@ -226,5 +235,6 @@ export const SubmitAdminBotJobRouteV2 = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })

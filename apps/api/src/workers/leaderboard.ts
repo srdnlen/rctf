@@ -1,14 +1,19 @@
 import { config } from '@rctf/config'
 import { ADVISORY_LOCK_KEYS, createDatabase } from '@rctf/db'
+import { CompetitionMode } from '@rctf/types'
 import { pino } from 'pino'
 import { cacheLeaderboardAndGraph } from '../cache/leaderboard'
-import { getMaxSolveCount } from '../services/challenges'
+import {
+  getMaxSolveCount,
+  syncAdventReleaseTimes,
+} from '../services/challenges'
 import { createCachedLeaderboardCalculator } from '../services/leaderboard-calculation'
 import {
   applyDecayPointsForAllChallenges,
   applyDecayPointsForChallenge,
   recomputeSourceCanChangeMaxSolves,
 } from '../services/solve-points'
+import { getResolvedSettings, isModeEnabled } from '../services/settings'
 import { createRedis } from '../util/redis'
 import {
   LEADER_POLL_INTERVAL_MS,
@@ -30,7 +35,22 @@ const tickRunner = createLeaderboardTickRunner({
   cacheLeaderboardAndGraph,
   logger,
 })
-const tick = tickRunner.tick
+// Advent has its own leaderboard; it only runs while the mode is enabled.
+const adventTickRunner = createLeaderboardTickRunner({
+  db,
+  redis,
+  createCalculator: () =>
+    createCachedLeaderboardCalculator(redis, CompetitionMode.ADVENT),
+  cacheLeaderboardAndGraph: (db, redis, data) =>
+    cacheLeaderboardAndGraph(db, redis, data, CompetitionMode.ADVENT),
+  logger: logger.child({ mode: CompetitionMode.ADVENT }),
+})
+const tick = async (opts?: { forceCache?: boolean }): Promise<void> => {
+  await tickRunner.tick(opts)
+  if (await isModeEnabled(db, CompetitionMode.ADVENT, redis)) {
+    await adventTickRunner.tick(opts)
+  }
+}
 
 const election = createLeaderElection({
   sql: config.database.sql,
@@ -38,6 +58,9 @@ const election = createLeaderElection({
   pollIntervalMs: LEADER_POLL_INTERVAL_MS,
   onAcquired: async () => {
     logger.info('acquired leaderboard leadership')
+
+    // yml-only calendar changes never reach the settings route
+    await syncAdventReleaseTimes(db, await getResolvedSettings(db, redis))
 
     queue.enqueue({ scope: 'all', source: 'decay-recompute' })
     await queue.flush()

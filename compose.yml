@@ -24,9 +24,11 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+
   redis:
     image: redis:8.2.6
     restart: always
+    container_name: rctf-redis
     networks:
       - db
     command: ['redis-server', '--requirepass', '${RCTF_REDIS_PASSWORD}']
@@ -37,10 +39,12 @@ services:
       retries: 5
       start_period: 10s
     volumes:
-      - ./.data/redis:/data
+      - redis-data:/data
+
   postgres:
     image: postgres:18.0
     restart: always
+    container_name: rctf-postgres
     networks:
       - db
     environment:
@@ -54,9 +58,13 @@ services:
       retries: 5
       start_period: 10s
     volumes:
-      - ./.data/postgres:/var/lib/postgresql/
+      - postgres-data:/var/lib/postgresql
 
 networks:
   db:
   rctf:
     name: rctf_network
+
+volumes:
+  redis-data:
+  postgres-data:

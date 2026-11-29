@@ -1,14 +1,18 @@
-import { challenges } from '@rctf/db'
-import { GetLeaderboardChallengesRouteV2 } from '@rctf/types'
-import { sql } from 'drizzle-orm'
+import { challenges, type DatabaseClient } from '@rctf/db'
+import { CompetitionMode, GetLeaderboardChallengesRouteV2 } from '@rctf/types'
+import { and, sql } from 'drizzle-orm'
 import { preparedPerDb } from '../../../../lib/prepared'
 import {
   challengeIsPublicSql,
+  challengeModeSql,
   scoringKindOf,
 } from '../../../../services/challenge-queries'
 import leaderboardGroup from '../group'
 
-const preparedLeaderboardChallenges = preparedPerDb(db =>
+const buildLeaderboardChallenges = (
+  db: DatabaseClient,
+  mode: CompetitionMode
+) =>
   db
     .select({
       id: challenges.id,
@@ -32,14 +36,28 @@ const preparedLeaderboardChallenges = preparedPerDb(db =>
       `.as('first_blood_ids'),
     })
     .from(challenges)
-    .where(challengeIsPublicSql)
-    .prepare('rctf_leaderboard_challenges')
-)
+    .where(and(challengeIsPublicSql, challengeModeSql(mode)))
+    .prepare(
+      mode === CompetitionMode.JEOPARDY
+        ? 'rctf_leaderboard_challenges'
+        : `rctf_leaderboard_challenges_${mode}`
+    )
+
+const preparedLeaderboardChallenges = {
+  [CompetitionMode.JEOPARDY]: preparedPerDb(db =>
+    buildLeaderboardChallenges(db, CompetitionMode.JEOPARDY)
+  ),
+  [CompetitionMode.ADVENT]: preparedPerDb(db =>
+    buildLeaderboardChallenges(db, CompetitionMode.ADVENT)
+  ),
+}
 
 leaderboardGroup.route(
   GetLeaderboardChallengesRouteV2,
-  async ({ ctx, res }) => {
-    const rows = await preparedLeaderboardChallenges(ctx.var.db).execute()
+  async ({ ctx, res, query }) => {
+    const rows = await preparedLeaderboardChallenges[
+      query.mode ?? CompetitionMode.JEOPARDY
+    ](ctx.var.db).execute()
 
     return res.goodLeaderboardChallengesV2({
       challenges: Object.fromEntries(

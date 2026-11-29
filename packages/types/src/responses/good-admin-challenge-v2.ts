@@ -5,6 +5,7 @@ import {
   ChallengeFileSchemaV2,
   ChallengePointsSchema,
   ChallengeScoringSchema,
+  CompetitionModeSchema,
   FlagEntrySchema,
   InstancerConfigSchema,
 } from '../util'
@@ -65,6 +66,10 @@ export const AdminChallengeSchemaV2 = z.object({
         'Scoring algorithm configuration, or `null` for the CTF default.'
       )
     ),
+  mode: z.optional(CompetitionModeSchema),
+  adventDay: example(z.nullish(z.int()), null).check(
+    z.describe('Advent calendar day (1-25), or `null` for jeopardy challenges.')
+  ),
   solveCount: example(z.optional(z.int()), 12).check(
     z.describe('Total solves; only present on the single-challenge endpoint.')
   ),

@@ -3,7 +3,7 @@ import type { DatabaseClient } from '@rctf/db'
 import { challenges, solves, users } from '@rctf/db'
 import { takeUnique } from '@rctf/db/util'
 import type { ScoreContext } from '@rctf/scoring/base'
-import { ChallengeScoringKind } from '@rctf/types'
+import { ChallengeScoringKind, CompetitionMode } from '@rctf/types'
 import { and, asc, inArray, sql } from 'drizzle-orm'
 import type {
   CalculatedLeaderboard,
@@ -16,10 +16,11 @@ import { cursorAfter, type RowCursor } from '../lib/db-filters'
 import { scoreProvider } from '../providers/instances/score'
 import {
   challengeIsPublicSql,
+  challengeModeSql,
   nonBannedUserJoin,
   scoringKindOf,
 } from './challenge-queries'
-import { getCompetitionTiming, type CompetitionTiming } from './settings'
+import { getModeTiming, type CompetitionTiming } from './settings'
 
 const numberOfBloods = 3
 
@@ -175,7 +176,8 @@ const getUsersSnapshot = (db: DatabaseClient): Promise<UserSnapshot[]> =>
     .orderBy(asc(users.createdAt))
 
 const getPublicChallengesSnapshot = (
-  db: DatabaseClient
+  db: DatabaseClient,
+  mode: CompetitionMode
 ): Promise<PublicChallengeSnapshot[]> =>
   db
     .select({
@@ -183,22 +185,37 @@ const getPublicChallengesSnapshot = (
       data: challenges.data,
     })
     .from(challenges)
-    .where(challengeIsPublicSql)
+    .where(and(challengeIsPublicSql, challengeModeSql(mode)))
     .orderBy(asc(challenges.id))
 
-const getSolveCount = async (db: DatabaseClient): Promise<number> =>
+// Solves are filtered by mode only (not visibility), so unreleased solves still force a rebuild.
+const solveInModeSql = (db: DatabaseClient, mode: CompetitionMode) =>
+  inArray(
+    solves.challengeid,
+    db
+      .select({ id: challenges.id })
+      .from(challenges)
+      .where(challengeModeSql(mode))
+  )
+
+const getSolveCount = async (
+  db: DatabaseClient,
+  mode: CompetitionMode
+): Promise<number> =>
   (
     await db
       .select({
         count: sql<number>`count(*)::int`,
       })
       .from(solves)
+      .where(solveInModeSql(db, mode))
       .then(takeUnique)
   )?.count ?? 0
 
 const getSolvesAfterCursor = (
   db: DatabaseClient,
-  cursor: RowCursor | null
+  cursor: RowCursor | null,
+  mode: CompetitionMode
 ): Promise<SolveRow[]> =>
   db
     .select({
@@ -210,7 +227,12 @@ const getSolvesAfterCursor = (
       pointsUpdatedAt: solves.pointsUpdatedAt,
     })
     .from(solves)
-    .where(cursorAfter(solves.createdat, solves.id, cursor))
+    .where(
+      and(
+        cursorAfter(solves.createdat, solves.id, cursor),
+        solveInModeSql(db, mode)
+      )
+    )
     .orderBy(asc(solves.createdat), asc(solves.id))
 
 const patchUsers = (
@@ -580,10 +602,11 @@ const rebuildRuntimeState = async (
   db: DatabaseClient,
   seed: LeaderboardRebuildSeed,
   now: number,
-  timing: CompetitionTiming
+  timing: CompetitionTiming,
+  mode: CompetitionMode
 ): Promise<LeaderboardRuntimeState> => {
   const state = createRuntimeState(seed, timing)
-  const allSolves = await getSolvesAfterCursor(db, null)
+  const allSolves = await getSolvesAfterCursor(db, null, mode)
 
   const batchResult = processSolveBatch(state, allSolves, now, timing)
   state.processedSolveCount = batchResult.consumedSolveCount
@@ -598,12 +621,13 @@ export const getCurrentScoreProviderIdentity = (): string =>
 const loadLeaderboardSeed = async (
   db: DatabaseClient,
   redis: TypedRedis | undefined,
-  providerIdentity = getCurrentScoreProviderIdentity()
+  providerIdentity = getCurrentScoreProviderIdentity(),
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ): Promise<{ seed: LeaderboardRebuildSeed; timing: CompetitionTiming }> => {
   const [dbUsers, dbChallenges, timing] = await Promise.all([
     getUsersSnapshot(db),
-    getPublicChallengesSnapshot(db),
-    getCompetitionTiming(db, redis),
+    getPublicChallengesSnapshot(db, mode),
+    getModeTiming(db, mode, redis),
   ])
   return {
     timing,
@@ -619,15 +643,19 @@ const loadLeaderboardSeed = async (
 
 export const calculateLeaderboard = async (
   db: DatabaseClient,
-  redis?: TypedRedis
+  redis?: TypedRedis,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ): Promise<CalculatedLeaderboard> => {
   const now = Date.now()
-  const { seed, timing } = await loadLeaderboardSeed(db, redis)
-  const runtimeState = await rebuildRuntimeState(db, seed, now, timing)
+  const { seed, timing } = await loadLeaderboardSeed(db, redis, undefined, mode)
+  const runtimeState = await rebuildRuntimeState(db, seed, now, timing, mode)
   return cloneCalculatedLeaderboard(runtimeState)
 }
 
-export const createCachedLeaderboardCalculator = (redis?: TypedRedis) => {
+export const createCachedLeaderboardCalculator = (
+  redis?: TypedRedis,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
+) => {
   let state: LeaderboardRuntimeState | null = null
   return async (
     db: DatabaseClient,
@@ -639,12 +667,13 @@ export const createCachedLeaderboardCalculator = (redis?: TypedRedis) => {
     const { seed, timing } = await loadLeaderboardSeed(
       db,
       redis,
-      providerIdentity
+      providerIdentity,
+      mode
     )
 
     const rebuild = async (): Promise<CachedLeaderboardComputation> => {
-      const fresh = await loadLeaderboardSeed(db, redis, providerIdentity)
-      state = await rebuildRuntimeState(db, fresh.seed, now, fresh.timing)
+      const fresh = await loadLeaderboardSeed(db, redis, providerIdentity, mode)
+      state = await rebuildRuntimeState(db, fresh.seed, now, fresh.timing, mode)
 
       return {
         calculated: cloneCalculatedLeaderboard(state),
@@ -667,10 +696,14 @@ export const createCachedLeaderboardCalculator = (redis?: TypedRedis) => {
       return await rebuild()
     }
 
-    const deltaSolves = await getSolvesAfterCursor(db, state.lastSolveCursor)
+    const deltaSolves = await getSolvesAfterCursor(
+      db,
+      state.lastSolveCursor,
+      mode
+    )
 
     if (deltaSolves.length === 0) {
-      const totalSolves = await getSolveCount(db)
+      const totalSolves = await getSolveCount(db, mode)
       if (totalSolves !== state.processedSolveCount) {
         return await rebuild()
       }
@@ -686,7 +719,7 @@ export const createCachedLeaderboardCalculator = (redis?: TypedRedis) => {
       }
     }
 
-    const totalSolves = await getSolveCount(db)
+    const totalSolves = await getSolveCount(db, mode)
     const expectedDelta = totalSolves - state.processedSolveCount
     if (deltaSolves.length !== expectedDelta) {
       return await rebuild()

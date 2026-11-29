@@ -8,8 +8,8 @@ import {
 } from '../../../../services/instancer'
 import challsGroup from '../group'
 
-challsGroup.route(GetChallengesRouteV2, async ({ res, ctx, user }) => {
-  const challenges = await getChallenges(ctx.var.db, user?.id)
+challsGroup.route(GetChallengesRouteV2, async ({ res, ctx, user, query }) => {
+  const challenges = await getChallenges(ctx.var.db, user?.id, query.mode)
 
   return res.goodChallengesV2(
     challenges.map(item => {

@@ -9,7 +9,7 @@ import leaderboardGroup from '../group'
 
 leaderboardGroup.route(
   GetLeaderboardRouteV2,
-  async ({ ctx, res, query: { limit, offset, division, search } }) => {
+  async ({ ctx, res, query: { limit, offset, division, search, mode } }) => {
     if (
       limit > config.leaderboard.maxLimit ||
       offset > config.leaderboard.maxOffset
@@ -32,12 +32,19 @@ leaderboardGroup.route(
       }
 
       return res.goodLeaderboardV2(
-        await searchLeaderboard(ctx.var.db, search, limit, offset, division)
+        await searchLeaderboard(
+          ctx.var.db,
+          search,
+          limit,
+          offset,
+          division,
+          mode
+        )
       )
     }
 
     return res.goodLeaderboardV2(
-      await getLeaderboardWithTotal(ctx.var.db, limit, offset, division)
+      await getLeaderboardWithTotal(ctx.var.db, limit, offset, division, mode)
     )
   }
 )

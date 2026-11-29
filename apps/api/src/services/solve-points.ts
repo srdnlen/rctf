@@ -13,7 +13,7 @@ import type { TypedRedis } from '../cache/scripts'
 import { inJsonbArray, insertInChunks } from '../lib/db-bulk'
 import { scoreProvider } from '../providers/instances/score'
 import { requestChallengeRecompute } from '../workers'
-import { userIsNotBanned } from './challenge-queries'
+import { modeOf, userIsNotBanned } from './challenge-queries'
 import {
   getDecayChallenge,
   getDecayChallenges,
@@ -22,7 +22,11 @@ import {
   lockChallenge,
   type DecayChallenge,
 } from './challenges'
-import { getCompetitionTiming, type CompetitionTiming } from './settings'
+import {
+  getResolvedSettings,
+  modeTimingFrom,
+  type CompetitionTiming,
+} from './settings'
 
 export const scoringConfigChanged = (
   before: ChallengeData | undefined,
@@ -154,13 +158,14 @@ export const applyDecayPointsForChallenge = async (
   source: RecomputeSource = 'decay-recompute',
   maxSolvesOverride?: number
 ): Promise<{ updatedCount: number; newPoints: number }> => {
-  const timing = await getCompetitionTiming(db)
+  const resolved = await getResolvedSettings(db)
   return await db.transaction(async tx => {
     await lockChallenge(tx, challengeId)
     const challenge = await getDecayChallenge(tx, challengeId)
     if (!challenge) {
       return { updatedCount: 0, newPoints: 0 }
     }
+    const timing = modeTimingFrom(resolved, modeOf(challenge.data))
     const maxSolves =
       maxSolvesOverride ??
       (requiresMaxSolves() ? await getMaxSolveCount(tx) : 0)
@@ -188,7 +193,7 @@ export const applyDecayPointsForAllChallenges = async (
   db: DatabaseClient,
   source: RecomputeSource = 'decay-recompute'
 ): Promise<{ updatedCount: number; challengeCount: number }> => {
-  const timing = await getCompetitionTiming(db)
+  const resolved = await getResolvedSettings(db)
   return await db.transaction(async tx => {
     const decayChallenges = await getDecayChallenges(tx)
     for (const challenge of decayChallenges) {
@@ -202,7 +207,7 @@ export const applyDecayPointsForAllChallenges = async (
         tx,
         challenge,
         source,
-        timing,
+        modeTimingFrom(resolved, modeOf(challenge.data)),
         maxSolves
       )
       updatedCount += count

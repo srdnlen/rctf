@@ -1,4 +1,8 @@
-import { ChallengeScoringKind, UpdateChallengeRouteV2 } from '@rctf/types'
+import {
+  ChallengeScoringKind,
+  CompetitionMode,
+  UpdateChallengeRouteV2,
+} from '@rctf/types'
 import type { InlineArgs } from '$lib/api'
 import {
   DEFAULT_FLAG_PROVIDER,
@@ -21,6 +25,7 @@ export interface FormErrors {
   description?: string
   flag?: string
   secret?: string
+  adventDay?: string
 }
 
 export function formErrors(form: EditorForm): FormErrors {
@@ -38,6 +43,9 @@ export function formErrors(form: EditorForm): FormErrors {
   } else if (form.flags.every(isBlankFlagEntry)) {
     errors.flag = 'At least one flag is required'
   }
+  if (form.mode === CompetitionMode.ADVENT && form.adventDay === null) {
+    errors.adventDay = 'Advent challenges need a day'
+  }
   return errors
 }
 
@@ -51,7 +59,8 @@ export function detailsTabInvalid(errors: FormErrors): boolean {
     errors.category ||
     errors.author ||
     errors.description ||
-    errors.flag
+    errors.flag ||
+    errors.adventDay
   )
 }
 
@@ -103,6 +112,15 @@ export function buildSavePayload(
       hidden: form.hidden,
       releaseTime: form.releaseTime,
       scoring: form.scoring,
+      // advent release times are derived server-side from the day
+      ...(form.mode === CompetitionMode.ADVENT
+        ? {
+            mode: form.mode,
+            adventDay: form.adventDay ?? undefined,
+            releaseTime: undefined,
+            scoring: { kind: ChallengeScoringKind.DECAY },
+          }
+        : {}),
     },
   }
 }

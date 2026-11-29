@@ -1,8 +1,12 @@
 import type { DatabaseClient, User } from '@rctf/db'
 import { challenges, scoreEvents, users } from '@rctf/db'
 import { takeUnique } from '@rctf/db/util'
+import { CompetitionMode } from '@rctf/types'
 import { and, asc, eq, gt, inArray } from 'drizzle-orm'
+import type { TypedRedis } from '../cache/scripts'
+import { modeOf } from './challenge-queries'
 import { getDynamicScoresForUsers, getUserChallengeSolves } from './challenges'
+import { getResolvedSettings } from './settings'
 import { getUser } from './users'
 
 export type SolveData = {
@@ -14,6 +18,13 @@ export type SolveData = {
   points: number | null
   awardedPoints: number | null
   bloodIndex: number | null
+  mode: CompetitionMode
+}
+
+export type ModeStanding = {
+  score: number
+  globalPlace: number | null
+  divisionPlace: number | null
 }
 
 export type DynamicScoreData = {
@@ -28,27 +39,52 @@ export type FullUser = Omit<User, 'email' | 'ctftimeId'> & {
   score: number
   globalPlace: number | null
   divisionPlace: number | null
+  modes: { [CompetitionMode.JEOPARDY]: ModeStanding } & Partial<
+    Record<CompetitionMode, ModeStanding>
+  >
   solves: SolveData[]
   dynamicScores: DynamicScoreData[]
 }
 
 export const getFullUser = async (
   db: DatabaseClient,
-  user: User
+  user: User,
+  redis?: TypedRedis
 ): Promise<FullUser> => {
-  const [solves, freshRanks, dynamicScoresByUser] = await Promise.all([
-    getUserChallengeSolves(db, user.id),
-    db
-      .select({
-        score: users.score,
-        globalRank: users.globalRank,
-        divisionRank: users.divisionRank,
-      })
-      .from(users)
-      .where(eq(users.id, user.id))
-      .then(takeUnique),
-    getDynamicScoresForUsers(db, [user.id]),
-  ])
+  const [solves, freshRanks, dynamicScoresByUser, resolved] = await Promise.all(
+    [
+      getUserChallengeSolves(db, user.id),
+      db
+        .select({
+          score: users.score,
+          globalRank: users.globalRank,
+          divisionRank: users.divisionRank,
+          adventScore: users.adventScore,
+          adventGlobalRank: users.adventGlobalRank,
+          adventDivisionRank: users.adventDivisionRank,
+        })
+        .from(users)
+        .where(eq(users.id, user.id))
+        .then(takeUnique),
+      getDynamicScoresForUsers(db, [user.id]),
+      getResolvedSettings(db, redis),
+    ]
+  )
+
+  const modes: FullUser['modes'] = {
+    jeopardy: {
+      score: freshRanks?.score ?? 0,
+      globalPlace: freshRanks?.globalRank ?? null,
+      divisionPlace: freshRanks?.divisionRank ?? null,
+    },
+  }
+  if (resolved.modes.advent.enabled) {
+    modes.advent = {
+      score: freshRanks?.adventScore ?? 0,
+      globalPlace: freshRanks?.adventGlobalRank ?? null,
+      divisionPlace: freshRanks?.adventDivisionRank ?? null,
+    }
+  }
 
   const challengeIds = solves.map(item => item.solve.challengeid)
   const challengeScores = new Map<
@@ -105,6 +141,7 @@ export const getFullUser = async (
     score: freshRanks?.score ?? 0,
     globalPlace: freshRanks?.globalRank ?? null,
     divisionPlace: freshRanks?.divisionRank ?? null,
+    modes,
     dynamicScores: dynamicScoresByUser.get(user.id) ?? [],
     solves: solves.map(item => {
       const challScore = challengeScores.get(item.solve.challengeid)
@@ -117,6 +154,7 @@ export const getFullUser = async (
         awardedPoints:
           challengeAwardedPoints.get(item.solve.challengeid) ?? null,
         bloodIndex: item.bloodIndex,
+        mode: modeOf(item.challengeData),
       }
     }),
   }
@@ -124,11 +162,12 @@ export const getFullUser = async (
 
 export const getFullUserFromId = async (
   db: DatabaseClient,
-  id: string
+  id: string,
+  redis?: TypedRedis
 ): Promise<FullUser | undefined> => {
   const user = await getUser(db, id)
   if (!user || user.banned) {
     return undefined
   }
-  return await getFullUser(db, user)
+  return await getFullUser(db, user, redis)
 }

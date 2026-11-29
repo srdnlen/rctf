@@ -58,6 +58,21 @@ export const RedisDatabaseSchema = z.union([
   }),
 ])
 
+// Extra events running beside jeopardy (always on); each has its own challenges and leaderboard.
+export const ModesSchema = z.object({
+  advent: z.prefault(
+    z.object({
+      enabled: z._default(z.boolean(), false),
+      startTime: z.optional(z.number()), // unix ms, defaults to Dec 1 00:00 UTC this year
+      // daily door release, "HH:MM" UTC; door 1 opens at the first one from startTime (default: startTime)
+      releaseTime: z.optional(
+        z.string().check(z.regex(/^([01]\d|2[0-3]):[0-5]\d$/))
+      ),
+    }),
+    {}
+  ),
+})
+
 export const ServerConfigSchema = z.object({
   // Core
   ctfName: z.string(),
@@ -81,6 +96,7 @@ export const ServerConfigSchema = z.object({
   // CTF timing
   startTime: z.number(), // unix ms
   endTime: z.number(), // unix ms
+  modes: z.prefault(ModesSchema, {}),
 
   // Divisions
   divisions: z._default(z.record(z.string(), z.string()), { open: 'Open' }), // id -> display name
@@ -243,4 +259,5 @@ export const ServerConfigSchema = z.object({
 export type ProviderConfig = z.infer<typeof ProviderConfigSchema>
 export type Sponsor = z.infer<typeof SponsorSchema>
 export type ACL = z.infer<typeof ACLSchema>
+export type ModesConfig = z.infer<typeof ModesSchema>
 export type ServerConfig = z.infer<typeof ServerConfigSchema>

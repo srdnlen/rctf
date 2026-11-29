@@ -22,6 +22,15 @@ export interface EditableSettings {
   faviconUrl?: string
   logoLightUrl?: string
   logoDarkUrl?: string
+  modes?: EditableModes
+}
+
+export interface EditableModes {
+  advent?: {
+    enabled?: boolean
+    startTime?: number
+    releaseTime?: string
+  }
 }
 
 export const settings = pgTable('settings', {

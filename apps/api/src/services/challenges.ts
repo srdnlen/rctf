@@ -28,11 +28,13 @@ import type {
 } from '@rctf/types'
 import {
   ChallengeScoringKind,
+  CompetitionMode,
   SubmissionKind,
   SubmissionResult,
 } from '@rctf/types'
 import { and, asc, count, desc, eq, inArray, max, sql, sum } from 'drizzle-orm'
 import type { PinoLogger } from 'hono-pino'
+import { rankColumns } from '../cache/leaderboard'
 import type { TypedRedis } from '../cache/scripts'
 import { inJsonbArrayPlaceholder } from '../lib/db-bulk'
 import { preparedPerDb } from '../lib/prepared'
@@ -41,13 +43,19 @@ import { forceLeaderboardUpdate, requestChallengeRecompute } from '../workers'
 import { sendBloodMessage, shouldNotifyBloodbot } from './bloodbot'
 import {
   challengeIsPublicSql,
+  challengeModeSql,
   isDecayKind,
+  modeOf,
   nonBannedUserJoin,
   scoringKindOf,
   userIsNotBanned,
 } from './challenge-queries'
 import { rateLimitFlag } from './rate-limit'
-import { getCompetitionTiming } from './settings'
+import {
+  getCompetitionTiming,
+  getResolvedSettings,
+  type ResolvedSettings,
+} from './settings'
 import { createSubmission } from './submissions'
 import { getUser } from './users'
 
@@ -200,16 +208,22 @@ const challengesBaseSelection = {
   solveCount: challenges.solveCount,
 }
 
-const preparedPublicChallenges = preparedPerDb(db =>
+// Jeopardy keeps its original statement names; other modes get a suffix.
+const statementName = (name: string, mode: CompetitionMode) =>
+  mode === CompetitionMode.JEOPARDY ? name : `${name}_${mode}`
+
+const buildPublicChallenges = (db: DatabaseClient, mode: CompetitionMode) =>
   db
     .select(challengesBaseSelection)
     .from(challenges)
-    .where(challengeIsPublicSql)
+    .where(and(challengeIsPublicSql, challengeModeSql(mode)))
     .orderBy(...challengeDefaultOrder)
-    .prepare('rctf_public_challenges')
-)
+    .prepare(statementName('rctf_public_challenges', mode))
 
-const preparedPublicChallengesWithMyScore = preparedPerDb(db =>
+const buildPublicChallengesWithMyScore = (
+  db: DatabaseClient,
+  mode: CompetitionMode
+) =>
   db
     .select({ ...challengesBaseSelection, myScore: solves.points })
     .from(challenges)
@@ -220,21 +234,39 @@ const preparedPublicChallengesWithMyScore = preparedPerDb(db =>
         eq(solves.userid, sql.placeholder('userId'))
       )
     )
-    .where(challengeIsPublicSql)
+    .where(and(challengeIsPublicSql, challengeModeSql(mode)))
     .orderBy(...challengeDefaultOrder)
-    .prepare('rctf_public_challenges_my_score')
-)
+    .prepare(statementName('rctf_public_challenges_my_score', mode))
+
+const preparedPublicChallenges = {
+  [CompetitionMode.JEOPARDY]: preparedPerDb(db =>
+    buildPublicChallenges(db, CompetitionMode.JEOPARDY)
+  ),
+  [CompetitionMode.ADVENT]: preparedPerDb(db =>
+    buildPublicChallenges(db, CompetitionMode.ADVENT)
+  ),
+}
+
+const preparedPublicChallengesWithMyScore = {
+  [CompetitionMode.JEOPARDY]: preparedPerDb(db =>
+    buildPublicChallengesWithMyScore(db, CompetitionMode.JEOPARDY)
+  ),
+  [CompetitionMode.ADVENT]: preparedPerDb(db =>
+    buildPublicChallengesWithMyScore(db, CompetitionMode.ADVENT)
+  ),
+}
 
 export const getChallenges = async (
   db: DatabaseClient,
-  userId?: string
+  userId?: string,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ): Promise<ChallengeWithMyScore[]> => {
   if (!userId) {
-    return await preparedPublicChallenges(db).execute()
+    return await preparedPublicChallenges[mode](db).execute()
   }
 
   const [rows, dynamicScoresByUser] = await Promise.all([
-    preparedPublicChallengesWithMyScore(db).execute({ userId }),
+    preparedPublicChallengesWithMyScore[mode](db).execute({ userId }),
     getDynamicScoresForUsers(db, [userId]),
   ])
 
@@ -432,6 +464,80 @@ export class ChallengeKindChangeBlockedError extends Error {
   }
 }
 
+// Rejected mode/advent-day edits; routes report them as badBody.
+export class ChallengeModeError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ChallengeModeError'
+  }
+}
+
+const ADVENT_DAY_CONSTRAINT = 'challenges_advent_day_unique'
+
+// Applies mode rules to merged challenge data. Advent release times derive from the day.
+const applyModeRules = async (
+  db: DatabaseClient,
+  id: string,
+  current: Challenge | undefined,
+  data: ChallengeData
+): Promise<void> => {
+  if (current && modeOf(current.data) !== modeOf(data)) {
+    throw new ChallengeModeError('mode cannot change after creation')
+  }
+
+  if (modeOf(data) !== CompetitionMode.ADVENT) {
+    delete data.adventDay
+    return
+  }
+
+  if (data.adventDay === undefined) {
+    throw new ChallengeModeError('adventDay is required for advent challenges')
+  }
+  if (scoringKindOf(data) !== ChallengeScoringKind.DECAY) {
+    throw new ChallengeModeError('advent challenges must use decay scoring')
+  }
+
+  const taken = await db
+    .select({ id: challenges.id })
+    .from(challenges)
+    .where(
+      and(
+        challengeModeSql(CompetitionMode.ADVENT),
+        sql`(${challenges.data} ->> 'adventDay')::int = ${data.adventDay}`,
+        sql`${challenges.id} <> ${id}`
+      )
+    )
+    .limit(1)
+    .then(takeUnique)
+  if (taken) {
+    throw new ChallengeModeError(
+      `advent day ${data.adventDay} is already assigned to ${taken.id}`
+    )
+  }
+
+  const { releaseTimes } = (await getResolvedSettings(db)).modes.advent
+  data.releaseTime = releaseTimes[data.adventDay - 1]!
+}
+
+// Re-derives every advent releaseTime after the calendar settings change.
+export const syncAdventReleaseTimes = async (
+  db: DatabaseClient,
+  resolved: ResolvedSettings
+): Promise<void> => {
+  const rows = resolved.modes.advent.releaseTimes.map((t, i) => ({
+    day: i + 1,
+    t,
+  }))
+  await db.execute(sql`
+    UPDATE ${challenges}
+    SET data = jsonb_set(${challenges.data}, '{releaseTime}', to_jsonb(r.t))
+    FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r(day int, t bigint)
+    WHERE ${challengeModeSql(CompetitionMode.ADVENT)}
+      AND (${challenges.data} ->> 'adventDay')::int = r.day
+      AND COALESCE((${challenges.data} ->> 'releaseTime')::bigint, -1) <> r.t
+  `)
+}
+
 export const upsertChallenge = async (
   db: DatabaseClient,
   id: string,
@@ -507,15 +613,26 @@ export const upsertChallenge = async (
     adminBotConfig,
   }
 
+  await applyModeRules(db, id, current, data)
+
   const challenge: Challenge = {
     id,
     data,
   }
 
-  if (current) {
-    await db.update(challenges).set(challenge).where(eq(challenges.id, id))
-  } else {
-    await db.insert(challenges).values(challenge)
+  try {
+    if (current) {
+      await db.update(challenges).set(challenge).where(eq(challenges.id, id))
+    } else {
+      await db.insert(challenges).values(challenge)
+    }
+  } catch (error) {
+    if (getErrorConstraint(error) === ADVENT_DAY_CONSTRAINT) {
+      throw new ChallengeModeError(
+        `advent day ${data.adventDay} is already assigned`
+      )
+    }
+    throw error
   }
 
   return challenge
@@ -575,6 +692,7 @@ export const getChallengeSolvesWithPosition = async (
     }
   }
 
+  const ranks = rankColumns[modeOf(challenge.data)]
   const ranked = createRankedSolvesForChallenges(db, [challengeId])
   const rows = await db
     .with(ranked)
@@ -587,8 +705,8 @@ export const getChallengeSolvesWithPosition = async (
       userCountryCode: ranked.userCountryCode,
       userStatusText: ranked.userStatusText,
       userDivision: ranked.userDivision,
-      userGlobalRank: users.globalRank,
-      userDivisionRank: users.divisionRank,
+      userGlobalRank: ranks.globalRank,
+      userDivisionRank: ranks.divisionRank,
       position: ranked.position,
       userSolvePosition: sql<number | null>`(
         SELECT position FROM ranked WHERE challengeid = ${challengeId} AND userid = ${userId}
@@ -917,7 +1035,7 @@ export const getUserChallengeSolves = async (
     .orderBy(desc(solves.createdat))
 }
 
-const preparedLeaderboardSolves = preparedPerDb(db =>
+const buildLeaderboardSolves = (db: DatabaseClient, mode: CompetitionMode) =>
   db
     .select({
       userId: solves.userid,
@@ -933,12 +1051,21 @@ const preparedLeaderboardSolves = preparedPerDb(db =>
       and(
         inJsonbArrayPlaceholder(solves.userid, sql.placeholder('userIds')),
         challengeIsPublicSql,
+        challengeModeSql(mode),
         eq(solves.source, 'flag')
       )
     )
     .groupBy(solves.userid)
-    .prepare('rctf_leaderboard_solves')
-)
+    .prepare(statementName('rctf_leaderboard_solves', mode))
+
+const preparedLeaderboardSolves = {
+  [CompetitionMode.JEOPARDY]: preparedPerDb(db =>
+    buildLeaderboardSolves(db, CompetitionMode.JEOPARDY)
+  ),
+  [CompetitionMode.ADVENT]: preparedPerDb(db =>
+    buildLeaderboardSolves(db, CompetitionMode.ADVENT)
+  ),
+}
 
 const preparedLeaderboardUserInfo = preparedPerDb(db =>
   db
@@ -960,7 +1087,8 @@ const preparedLeaderboardUserInfo = preparedPerDb(db =>
 
 export const getLeaderboardChallengeData = async (
   db: DatabaseClient,
-  userIds: string[]
+  userIds: string[],
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ): Promise<LeaderboardChallengeData> => {
   if (userIds.length === 0) {
     return {
@@ -972,9 +1100,12 @@ export const getLeaderboardChallengeData = async (
 
   const userIdsJson = JSON.stringify(userIds)
   const [solveRows, userRows, dynamicScores] = await Promise.all([
-    preparedLeaderboardSolves(db).execute({ userIds: userIdsJson }),
+    preparedLeaderboardSolves[mode](db).execute({ userIds: userIdsJson }),
     preparedLeaderboardUserInfo(db).execute({ userIds: userIdsJson }),
-    getDynamicScoresForUsers(db, userIds),
+    // advent challenges are decay-only, so only jeopardy has dynamic scores
+    mode === CompetitionMode.JEOPARDY
+      ? getDynamicScoresForUsers(db, userIds)
+      : new Map<string, LeaderboardDynamicScore[]>(),
   ])
 
   const solvesMap = new Map<string, LeaderboardSolve[]>()

@@ -1,3 +1,4 @@
+import { ADVENT_RELEASE_TIME_PATTERN } from '@rctf/util'
 import { z } from 'zod/mini'
 import { example } from './example'
 
@@ -129,6 +130,75 @@ export enum ChallengeScoringKind {
   DECAY = 'decay',
   DYNAMIC = 'dynamic',
 }
+
+export enum CompetitionMode {
+  JEOPARDY = 'jeopardy',
+  ADVENT = 'advent',
+}
+
+export const CompetitionModeSchema = z
+  .enum(CompetitionMode)
+  .check(z.describe('Competition mode a challenge or leaderboard belongs to.'))
+
+export const ADVENT_DAY_MAX = 25
+
+export const AdventDaySchema = example(
+  z.int().check(z.gte(1), z.lte(ADVENT_DAY_MAX)),
+  1
+).check(z.describe('Advent calendar day (1-25) this challenge opens on.'))
+
+// Editable settings of the extra events (jeopardy is always on); every field
+// optional so overrides can be partial.
+export const ModesSettingsSchema = z.object({
+  advent: z.optional(
+    z.object({
+      enabled: z.optional(z.boolean()),
+      startTime: z.optional(z.int()),
+      releaseTime: z.optional(
+        z
+          .string()
+          .check(
+            z.regex(ADVENT_RELEASE_TIME_PATTERN),
+            z.describe('Daily door release time, "HH:MM" in UTC.')
+          )
+      ),
+    })
+  ),
+})
+
+export const ResolvedModesSchema = z.object({
+  advent: z.object({
+    enabled: z.boolean(),
+    startTime: z
+      .int()
+      .check(z.describe('Start of the advent event (Unix ms).')),
+    endTime: z
+      .int()
+      .check(
+        z.describe('End of the advent event, a day after door 25 (Unix ms).')
+      ),
+    releaseTimes: z
+      .array(z.int())
+      .check(z.describe('Opening time of each door 1-25 (Unix ms).')),
+  }),
+})
+
+export const ModeStandingSchema = z.object({
+  score: example(z.int(), 1337).check(z.describe('Team score in this mode.')),
+  globalPlace: example(z.nullable(z.int()), 7).check(
+    z.describe('Overall rank in this mode, or `null` when unranked.')
+  ),
+  divisionPlace: example(z.nullable(z.int()), 3).check(
+    z.describe('Division rank in this mode, or `null` when unranked.')
+  ),
+})
+
+export const ModeStandingsSchema = z
+  .object({
+    jeopardy: ModeStandingSchema,
+    advent: z.optional(ModeStandingSchema),
+  })
+  .check(z.describe('Standings in jeopardy and in each enabled extra event.'))
 
 export enum DynamicScoringTransport {
   WEBHOOK = 'webhook',

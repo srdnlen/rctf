@@ -5,11 +5,13 @@
   import { queryKeys } from '$lib/query/keys'
   import Button from '$lib/ui/button.svelte'
   import Card from '$lib/ui/card.svelte'
+  import { getCompetitionMode, modeTiming } from '$lib/utils/competition-mode'
   import { intervalToDuration } from '$lib/utils/time'
 
   const queryClient = useQueryClient()
   const configQuery = useClientConfig()
-  const startTime = $derived(configQuery.data?.startTime ?? 0)
+  const mode = getCompetitionMode()
+  const startTime = $derived(modeTiming(configQuery.data, mode)?.startTime ?? 0)
 
   let now = $state(Date.now())
   let invalidated = false
@@ -22,6 +24,7 @@
         invalidated = true
         queryClient.invalidateQueries({ queryKey: queryKeys.fullLeaderboard })
         queryClient.invalidateQueries({ queryKey: queryKeys.challenges })
+        queryClient.invalidateQueries({ queryKey: [mode] })
         queryClient.invalidateQueries({ queryKey: queryKeys.clientConfig })
       }
     }, 1000)

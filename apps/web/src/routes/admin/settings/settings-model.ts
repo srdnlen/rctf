@@ -24,6 +24,16 @@ export interface AdminSettingsShape {
   logoDarkUrl?: string
   meta?: { description?: string; imageUrl?: string }
   sponsors?: SponsorPayload[]
+  modes?: ModesPayload
+}
+
+// extra events only: jeopardy is always on
+export interface ModesPayload {
+  advent?: {
+    enabled?: boolean
+    startTime?: number
+    releaseTime?: string // "HH:MM" UTC
+  }
 }
 
 interface ScalarGroup {
@@ -49,6 +59,13 @@ interface MetaGroup {
   dirty: boolean
 }
 
+interface ModesGroup {
+  adventEnabled: boolean
+  startTime: number | null
+  releaseTime: string | null
+  dirty: boolean
+}
+
 interface SponsorsGroup {
   list: Sponsor[]
   dirty: boolean
@@ -62,6 +79,7 @@ export interface SettingsFormState {
   homeContent: ScalarGroup
   meta: MetaGroup
   sponsors: SponsorsGroup
+  modes: ModesGroup
 }
 
 export interface SettingsPatch {
@@ -74,6 +92,7 @@ export interface SettingsPatch {
   logoDarkUrl?: string | null
   meta?: { description: string; imageUrl: string } | null
   sponsors?: SponsorPayload[] | null
+  modes?: ModesPayload | null
 }
 
 export function buildPatch(
@@ -124,7 +143,30 @@ export function buildPatch(
       : state.sponsors.list.map(sponsorPayload)
   }
 
+  if (state.modes.dirty) {
+    patch.modes = groupMatchesDefaults(state, 'modes', defaults)
+      ? null
+      : modesPayload(state.modes)
+  }
+
   return patch
+}
+
+function modesPayload(modes: ModesGroup): ModesPayload {
+  return {
+    advent: {
+      enabled: modes.adventEnabled,
+      ...(modes.startTime !== null && { startTime: modes.startTime }),
+      ...(modes.releaseTime !== null && { releaseTime: modes.releaseTime }),
+    },
+  }
+}
+
+export function validateModes(modes: ModesGroup): string | null {
+  if (modes.adventEnabled && modes.startTime === null) {
+    return 'Set the advent start before enabling the Advent of Cyber.'
+  }
+  return null
 }
 
 export function validateTiming(
@@ -246,6 +288,20 @@ export function initialFormState(
       list: sponsorList.map(toSponsor),
       dirty: false,
     },
+    modes: initialModes(overrides.modes, defaults.modes),
+  }
+}
+
+function initialModes(
+  overrides: ModesPayload | undefined,
+  defaults: ModesPayload | undefined
+): ModesGroup {
+  const advent = { ...defaults?.advent, ...overrides?.advent }
+  return {
+    adventEnabled: advent.enabled ?? false,
+    startTime: advent.startTime ?? null,
+    releaseTime: advent.releaseTime ?? null,
+    dirty: false,
   }
 }
 
@@ -281,6 +337,11 @@ export function groupMatchesDefaults(
         JSON.stringify(form.sponsors.list) ===
         JSON.stringify((defaults.sponsors ?? []).map(toSponsor))
       )
+    case 'modes': {
+      const { dirty: _, ...current } = form.modes
+      const { dirty: __, ...base } = initialModes(undefined, defaults.modes)
+      return JSON.stringify(current) === JSON.stringify(base)
+    }
   }
 }
 
@@ -299,6 +360,7 @@ const settingsGroupKeys = [
   'homeContent',
   'meta',
   'sponsors',
+  'modes',
 ] as const satisfies readonly (keyof SettingsFormState)[]
 
 export function clearDirty(form: SettingsFormState): void {
@@ -307,13 +369,14 @@ export function clearDirty(form: SettingsFormState): void {
   }
 }
 
+const pad = (value: number) => value.toString().padStart(2, '0')
+
 export function formatDatetimeLocal(
   timestamp: number | null | undefined
 ): string {
   if (timestamp === null || timestamp === undefined) return ''
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return ''
-  const pad = (value: number) => value.toString().padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
@@ -321,4 +384,28 @@ export function parseDatetimeLocal(value: string): number | null {
   if (!value) return null
   const timestamp = new Date(value).getTime()
   return Number.isNaN(timestamp) ? null : timestamp
+}
+
+// The advent release time is stored as UTC "HH:MM"; the form shows it in local
+// time, converted on the advent start date so the offset matches that season.
+export function formatReleaseTimeLocal(
+  releaseTime: string | null,
+  reference: number | null
+): string {
+  if (!releaseTime) return ''
+  const [hours, minutes] = releaseTime.split(':').map(Number)
+  const date = new Date(reference ?? Date.now())
+  date.setUTCHours(hours!, minutes!, 0, 0)
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export function parseReleaseTimeLocal(
+  value: string,
+  reference: number | null
+): string | null {
+  if (!value) return null
+  const [hours, minutes] = value.split(':').map(Number)
+  const date = new Date(reference ?? Date.now())
+  date.setHours(hours!, minutes!, 0, 0)
+  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`
 }

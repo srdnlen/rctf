@@ -2,6 +2,7 @@
   import type { Challenge } from '@rctf/types'
   import { useChallengeSolvesSelf } from '$lib/query/challenges'
   import { useClientConfig } from '$lib/query/config'
+  import { getCompetitionMode, modeTiming } from '$lib/utils/competition-mode'
   import { useCurrentUser } from '$lib/query/user'
   import { solveTimeLabels } from '../model/solve-times'
   import ChallengeDetailsPodiumGrid from './podium-grid.svelte'
@@ -25,7 +26,10 @@
   const revealAfterLoading = solvesQuery.isPending
 
   const currentUser = $derived(userQuery.data)
-  const ctfStartTime = $derived(clientConfigQuery.data?.startTime ?? 0)
+  const mode = getCompetitionMode()
+  const ctfStartTime = $derived(
+    modeTiming(clientConfigQuery.data, mode)?.startTime ?? 0
+  )
   const topSolves = $derived(solvesQuery.data?.solves.slice(0, 4) ?? [])
   const firstBloodTime = $derived(topSolves[0]?.createdAt ?? 0)
   const mySolvePosition = $derived(solvesQuery.data?.mySolvePosition ?? null)

@@ -15,6 +15,8 @@
     IconGear,
     IconGlobeHemisphereWest,
     IconHouse,
+    IconStar,
+    IconTree,
     IconSignIn,
     IconSignOut,
     IconTableFilled,
@@ -51,6 +53,8 @@
     hasPermissions(user, Permissions.settingsWrite)
   )
   const isAdmin = $derived(hasAnyPermission(user, ADMIN_PANEL_PERMISSIONS))
+
+  const adventEnabled = $derived(clientConfig?.modes.advent.enabled ?? false)
 
   const lightLogo = $derived(clientConfig?.logoLightUrl || wordmarkLight)
   const darkLogo = $derived(clientConfig?.logoDarkUrl || wordmarkDark)
@@ -165,6 +169,32 @@
           />
         {/snippet}
       </Tooltip>
+      {#if adventEnabled}
+        <Tooltip label="Advent of Cyber">
+          {#snippet children({ props })}
+            <NavigationButton
+              {...props}
+              data-roving
+              href="/advent/calendar"
+              activePath="/advent/calendar"
+              label="Advent of Cyber"
+              icon={IconTree}
+            />
+          {/snippet}
+        </Tooltip>
+        <Tooltip label="Advent scoreboard">
+          {#snippet children({ props })}
+            <NavigationButton
+              {...props}
+              data-roving
+              href="/advent/scores"
+              activePath="/advent/scores"
+              label="Advent scoreboard"
+              icon={IconStar}
+            />
+          {/snippet}
+        </Tooltip>
+      {/if}
       {#if isAdmin}
         <Tooltip label="Admin">
           {#snippet children({ props: tooltipProps })}

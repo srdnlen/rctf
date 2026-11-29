@@ -1,6 +1,6 @@
 import { z } from 'zod/mini'
 import { response } from '../internal'
-import { SponsorSchemaV2 } from '../util'
+import { ModesSettingsSchema, SponsorSchemaV2 } from '../util'
 import { example } from '../util/example'
 
 export const AdminSettingsSchema = z.object({
@@ -41,6 +41,11 @@ export const AdminSettingsSchema = z.object({
     z.optional(z.string()),
     'https://rctf.osec.io/logo-dark.png'
   ).check(z.describe('Dark-theme logo URL.')),
+  modes: z.optional(
+    ModesSettingsSchema.check(
+      z.describe('Competition modes (jeopardy, advent) and their options.')
+    )
+  ),
 })
 
 const AdminSettingsResponseData = z.object({

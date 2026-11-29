@@ -13,6 +13,7 @@
     useChallengeScoresInfinite,
   } from '$lib/query/challenges'
   import { useClientConfig } from '$lib/query/config'
+  import { getCompetitionMode, modeTiming } from '$lib/utils/competition-mode'
   import { useCurrentUser } from '$lib/query/user'
   import { toast } from '$lib/toast'
   import EmptyState from '$lib/ui/empty-state.svelte'
@@ -48,8 +49,10 @@
 
   const currentUser = $derived(userQuery.data)
   const clientConfig = $derived(clientConfigQuery.data)
-  const startTime = $derived(clientConfig?.startTime ?? 0)
-  const endTime = $derived(clientConfig?.endTime ?? 0)
+  const mode = getCompetitionMode()
+  const timing = $derived(modeTiming(clientConfig, mode))
+  const startTime = $derived(timing?.startTime ?? 0)
+  const endTime = $derived(timing?.endTime ?? 0)
   const showDivision = $derived(
     clientConfig ? Object.keys(clientConfig.divisions).length > 1 : true
   )

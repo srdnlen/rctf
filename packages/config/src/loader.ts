@@ -112,6 +112,17 @@ export const loadEnvConfig = (): ConfigLayer => {
     ['graphSampleTime', getEnvInteger('RCTF_LEADERBOARD_GRAPH_SAMPLE_TIME')],
   ])
 
+  const modes = optionalObjectFrom([
+    [
+      'advent',
+      optionalObjectFrom([
+        ['enabled', getEnvBoolean('RCTF_MODES_ADVENT_ENABLED')],
+        ['startTime', getEnvInteger('RCTF_MODES_ADVENT_START_TIME')],
+        ['releaseTime', getEnvString('RCTF_MODES_ADVENT_RELEASE_TIME')],
+      ]),
+    ],
+  ])
+
   const database = optionalObjectFrom([
     ['sql', databaseUrl ?? sqlDetails],
     ['redis', redisUrl ?? redisDetails],
@@ -136,6 +147,7 @@ export const loadEnvConfig = (): ConfigLayer => {
     ['email', email],
     ['startTime', getEnvInteger('RCTF_START_TIME')],
     ['endTime', getEnvInteger('RCTF_END_TIME')],
+    ['modes', modes],
     ['leaderboard', leaderboard],
     ['loginTimeout', getEnvInteger('RCTF_LOGIN_TIMEOUT')],
     ['uploadProvider', uploadProvider],

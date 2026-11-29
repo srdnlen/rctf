@@ -1,4 +1,5 @@
 import {
+  CompetitionMode,
   GetLeaderboardChallengesRouteV2,
   GetLeaderboardGraphRouteV2,
   GetLeaderboardRouteV2,
@@ -18,7 +19,7 @@ import {
 import { apiRequest } from '$lib/api'
 import { getNextOffset } from '$lib/query/challenges'
 import { ApiError, unwrapData } from '$lib/query/core'
-import { queryKeys } from '$lib/query/keys'
+import { modeKey, queryKeys } from '$lib/query/keys'
 import { getCategoryKeyOrAlias } from '$lib/utils/categories'
 
 const INFINITE_PAGE_SIZE = 100
@@ -54,6 +55,7 @@ export type LeaderboardParams = {
   limit: number
   offset: number
   division?: string
+  mode?: CompetitionMode
 }
 
 export function mergeLeaderboardPages<L, G>(
@@ -78,15 +80,26 @@ export function excludeSanityChallenges<T extends { category: string }>(
   return result
 }
 
-export function useLeaderboardWithGraph(filters: () => LeaderboardFilters) {
+const modeArg = (mode: CompetitionMode) =>
+  mode === CompetitionMode.JEOPARDY ? {} : { mode }
+
+export function useLeaderboardWithGraph(
+  filters: () => LeaderboardFilters,
+  mode: () => CompetitionMode = () => CompetitionMode.JEOPARDY
+) {
   return createInfiniteQuery(() => {
     const { division, search, challenge } = filters()
+    const currentMode = mode()
     return {
-      queryKey: queryKeys.leaderboardWithGraph({ division, search, challenge }),
+      queryKey: modeKey(
+        currentMode,
+        queryKeys.leaderboardWithGraph({ division, search, challenge })
+      ),
       queryFn: async ({ pageParam }) => {
         const response = await apiRequest(GetLeaderboardWithGraphRoute, {
           limit: INFINITE_PAGE_SIZE,
           offset: pageParam,
+          ...modeArg(currentMode),
           ...(division !== undefined ? { division } : {}),
           ...(search !== undefined ? { search } : {}),
           ...(challenge !== undefined ? { challenge } : {}),
@@ -111,19 +124,29 @@ export function useLeaderboardWithGraph(filters: () => LeaderboardFilters) {
   })
 }
 
-export const leaderboardChallengesQueryOptions = queryOptions({
-  queryKey: queryKeys.leaderboardChallenges,
-  queryFn: async () => {
-    const response = await apiRequest(GetLeaderboardChallengesRouteV2)
-    return excludeSanityChallenges(
-      unwrapData(response, GoodLeaderboardChallengesV2).challenges
-    )
-  },
-  refetchInterval: 30 * 1000,
-})
+export function leaderboardChallengesQueryOptionsFor(mode: CompetitionMode) {
+  return queryOptions({
+    queryKey: modeKey(mode, queryKeys.leaderboardChallenges),
+    queryFn: async () => {
+      const response = await apiRequest(
+        GetLeaderboardChallengesRouteV2,
+        modeArg(mode)
+      )
+      return excludeSanityChallenges(
+        unwrapData(response, GoodLeaderboardChallengesV2).challenges
+      )
+    },
+    refetchInterval: 30 * 1000,
+  })
+}
 
-export function useLeaderboardChallenges() {
-  return createQuery(() => leaderboardChallengesQueryOptions)
+export const leaderboardChallengesQueryOptions =
+  leaderboardChallengesQueryOptionsFor(CompetitionMode.JEOPARDY)
+
+export function useLeaderboardChallenges(
+  mode: () => CompetitionMode = () => CompetitionMode.JEOPARDY
+) {
+  return createQuery(() => leaderboardChallengesQueryOptionsFor(mode()))
 }
 
 export function leaderboardQueryOptions(params: LeaderboardParams) {
@@ -155,14 +178,16 @@ export const PUBLIC_GRAPH_CACHING: GraphCachingPolicy = {
 export function selfUserGraphQueryOptions(
   globalPlace: number | null,
   userId: string | null,
-  caching: GraphCachingPolicy = SELF_GRAPH_CACHING
+  caching: GraphCachingPolicy = SELF_GRAPH_CACHING,
+  mode: CompetitionMode = CompetitionMode.JEOPARDY
 ) {
   return queryOptions({
-    queryKey: queryKeys.selfUserGraph(globalPlace, userId),
+    queryKey: modeKey(mode, queryKeys.selfUserGraph(globalPlace, userId)),
     queryFn: async () => {
       const response = await apiRequest(GetLeaderboardGraphRouteV2, {
         limit: 1,
         offset: (globalPlace ?? 1) - 1,
+        ...modeArg(mode),
       })
       if (response.kind !== GoodLeaderboardGraph.kind) {
         return null
@@ -181,9 +206,10 @@ export function selfUserGraphQueryOptions(
 export function useSelfUserGraph(
   globalPlace: () => number | null,
   userId: () => string | null,
-  caching: GraphCachingPolicy = SELF_GRAPH_CACHING
+  caching: GraphCachingPolicy = SELF_GRAPH_CACHING,
+  mode: () => CompetitionMode = () => CompetitionMode.JEOPARDY
 ) {
   return createQuery(() =>
-    selfUserGraphQueryOptions(globalPlace(), userId(), caching)
+    selfUserGraphQueryOptions(globalPlace(), userId(), caching, mode())
   )
 }

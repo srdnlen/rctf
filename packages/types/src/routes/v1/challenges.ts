@@ -53,6 +53,7 @@ export const SubmitFlagRoute = defineRoute({
     id: z.string().check(z.describe('Challenge ID.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsWrite,
   onlyWhenNotFinished: true,
 })
@@ -78,5 +79,6 @@ export const GetChallengeSolvesRoute = defineRoute({
       .check(z.describe('Integer `>= 0`.')),
   }),
   onlyWhenStarted: true,
+  modeFrom: 'param',
   onlyWhenStartedPermissionsBypass: Permissions.challsRead,
 })

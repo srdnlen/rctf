@@ -5,7 +5,7 @@ import leaderboardGroup from '../group'
 
 leaderboardGroup.route(
   GetLeaderboardGraphRouteV2,
-  async ({ ctx, res, query: { limit, offset, division } }) => {
+  async ({ ctx, res, query: { limit, offset, division, mode } }) => {
     // NOTE: Handling manually because the value is loaded from config
     if (
       limit > config.leaderboard.graphMaxTeams ||
@@ -27,7 +27,8 @@ leaderboardGroup.route(
       ctx.var.redis,
       limit,
       offset,
-      division
+      division,
+      mode
     )
     return res.goodLeaderboardGraph({ graph })
   }

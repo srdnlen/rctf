@@ -1,7 +1,7 @@
 import { z } from 'zod/mini'
 import { ProtectedAction } from '../enums'
 import { response } from '../internal'
-import { NumericString, SponsorSchemaV2 } from '../util'
+import { NumericString, ResolvedModesSchema, SponsorSchemaV2 } from '../util'
 import { example } from '../util/example'
 
 export const GoodClientConfigV2 = response('goodClientConfigV2', {
@@ -50,6 +50,9 @@ export const GoodClientConfigV2 = response('goodClientConfigV2', {
     ),
     endTime: example(z.int(), 1710864000000).check(
       z.describe('CTF end time as a Unix timestamp in milliseconds.')
+    ),
+    modes: ResolvedModesSchema.check(
+      z.describe('Enabled competition modes and the advent calendar timing.')
     ),
     userMembers: example(z.boolean(), true).check(
       z.describe('Whether teams may add individual members.')

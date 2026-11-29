@@ -68,6 +68,14 @@ The following environment variables are supported. They override values from con
 | `<yellow>RCTF_CTFTIME_CLIENT_ID</yellow>`     | `string{:ts}`  | CTFtime OAuth client ID                    |
 | `<yellow>RCTF_CTFTIME_CLIENT_SECRET</yellow>` | `string{:ts}`  | CTFtime OAuth client secret                |
 
+### Extra events
+
+| Variable | Type | Description |
+| --- | --- | --- |
+| `<yellow>RCTF_MODES_ADVENT_ENABLED</yellow>` | `boolean{:ts}` | Enable the Advent of Cyber mode |
+| `<yellow>RCTF_MODES_ADVENT_START_TIME</yellow>` | `integer{:ts}` | When the advent starts (Unix milliseconds) |
+| `<yellow>RCTF_MODES_ADVENT_RELEASE_TIME</yellow>` | `string{:ts}` | Daily door release time, `"HH:MM"` in UTC |
+
 ### UI and meta
 
 | Variable | Type | Description |
@@ -185,6 +193,28 @@ endTime: 1735776000000 # January 2, 2025 00:00 UTC
 :::tip
 To convert a date to Unix milliseconds: `$ <red>date</red> <dim>-d</dim> <green>"2025-01-01T00:00:00Z"</green> +%s000` or use `new Date('2025-01-01T00:00:00Z').getTime(){:ts}` in JavaScript.
 :::
+
+### Extra events
+
+```yaml
+modes:
+  advent:
+    enabled: true
+    startTime: 1796079600000 # December 1, 2026 00:00 Europe/Rome
+    releaseTime: '17:00' # doors open daily at 17:00 UTC (18:00 Europe/Rome)
+```
+
+Jeopardy is always on. Extra events such as Advent of Cyber can be turned on beside it, and each event has its own challenges, challenge page and leaderboard. Events never share solves or scores with jeopardy or with each other. A challenge's mode is chosen when it is created and cannot be changed afterwards. Admins can override every field below from the Settings page.
+
+Advent challenges are assigned to a day from 1 to 25, with at most one challenge per day. The event starts at `<red>modes.advent.startTime</red>`, an absolute timestamp like `<red>startTime</red>`. Door 1 opens at the first `<red>modes.advent.releaseTime</red>` at or after the start, and each following door opens 24 hours after the previous one. The release time is a UTC time of day; the admin Settings page shows and edits it in your local time. The server derives each challenge's release time from its day. Advent challenges always use decay scoring and are not included in the CTFtime export.
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `<red>modes.advent.enabled</red>` | `boolean{:ts}` | `<green>false</green>` | Show the advent calendar and scoreboard |
+| `<red>modes.advent.startTime</red>` | `number{:ts}` | December 1 00:00 UTC of the current year | When the advent starts, in Unix milliseconds. Set it explicitly: the default moves to the next year on January 1 |
+| `<red>modes.advent.releaseTime</red>` | `string{:ts}` | the time of `<red>modes.advent.startTime</red>` | Time of day the daily door opens, `"HH:MM"` in UTC |
+
+The advent window runs from `<red>modes.advent.startTime</red>` until 24 hours after door 25 and does not depend on `<red>startTime</red>` and `<red>endTime</red>`.
 
 ### Divisions
 

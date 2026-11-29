@@ -3,7 +3,7 @@ import { getFullUserFromId } from '../../../../services/full-user'
 import usersGroup from '../group'
 
 usersGroup.route(GetUserRouteV2, async ({ ctx, res, params: { id } }) => {
-  const fullUser = await getFullUserFromId(ctx.var.db, id)
+  const fullUser = await getFullUserFromId(ctx.var.db, id, ctx.var.redis)
   if (!fullUser) {
     return res.badUnknownUser()
   }

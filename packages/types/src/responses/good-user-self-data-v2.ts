@@ -1,6 +1,7 @@
 import { z } from 'zod/mini'
 import { response } from '../internal'
 import { example } from '../util/example'
+import { CompetitionModeSchema, ModeStandingsSchema } from '../util/schemas'
 
 const SolveSchema = z.object({
   category: example(z.string(), 'rev').check(z.describe('Challenge category.')),
@@ -21,6 +22,7 @@ const SolveSchema = z.object({
   bloodIndex: example(z.nullable(z.int()), 0).check(
     z.describe('Zero-based solve order (0 = first blood), or `null`.')
   ),
+  mode: z.optional(CompetitionModeSchema),
 })
 
 const DynamicScoreSchema = z.object({
@@ -59,6 +61,7 @@ export const GoodUserSelfDataV2 = response('goodUserSelfDataV2', {
     divisionPlace: example(z.nullable(z.int()), 3).check(
       z.describe('Rank within the division, or `null` when unranked.')
     ),
+    modes: ModeStandingsSchema,
     solves: z.array(SolveSchema),
     dynamicScores: z.array(DynamicScoreSchema),
     teamToken: example(z.string(), '<team-token>').check(

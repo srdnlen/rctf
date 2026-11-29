@@ -1,12 +1,24 @@
 <script lang="ts">
+  import { CompetitionMode } from '@rctf/types'
+  import { page } from '$app/state'
   import { useClientConfig } from '$lib/query/config'
+  import { modeTiming } from '$lib/utils/competition-mode'
   import { intervalToDuration } from '$lib/utils/time'
 
   const configQuery = useClientConfig()
   const clientConfig = $derived(configQuery.data)
 
-  const startTime = $derived(clientConfig?.startTime ?? 0)
-  const endTime = $derived(clientConfig?.endTime ?? 0)
+  // advent pages count down to the advent window
+  const timing = $derived(
+    modeTiming(
+      clientConfig,
+      page.url.pathname.startsWith('/advent')
+        ? CompetitionMode.ADVENT
+        : CompetitionMode.JEOPARDY
+    )
+  )
+  const startTime = $derived(timing?.startTime ?? 0)
+  const endTime = $derived(timing?.endTime ?? 0)
 
   let now = $state(Date.now())
   const hasStarted = $derived(now >= startTime)

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="46" viewBox="-1 6 196 46">
+  <defs>
+    <g id="reindeer">
+      <path d="M4 17 L6 10 M5.2 13.5 L2.5 10.5 M6 10 L8.5 8 M7 15 L10 11" fill="none" stroke="#c9a27a" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M9 34 L4 40 M12 34 L8.5 41 M22 34 L27.5 39 M24.5 33 L30.5 36.5" fill="none" stroke="#6e4630" stroke-width="2" stroke-linecap="round"/>
+      <path d="M6.5 28.5 L2.5 19.5 L6 18 L11 26.5 Z" fill="#8a5a3b"/>
+      <ellipse cx="16.5" cy="30" rx="11" ry="5.5" fill="#8a5a3b"/>
+      <ellipse cx="3" cy="19.5" rx="3.6" ry="2.5" fill="#8a5a3b"/>
+      <circle cx="27.5" cy="27.5" r="1.6" fill="#f5efe6"/>
+      <circle cx="3.5" cy="18.6" r="0.6" fill="#2a1a10"/>
+    </g>
+  </defs>
+
+  <!-- reins from Santa's hand to the lead reindeer -->
+  <path d="M135 30.5 Q90 24 12 28" fill="none" stroke="#3b2416" stroke-width="0.8"/>
+
+  <use href="#reindeer" x="8"/>
+  <circle cx="7.6" cy="20" r="1.5" fill="#e0525b"/>
+  <use href="#reindeer" x="44"/>
+  <circle cx="43.6" cy="20" r="1.1" fill="#2a1a10"/>
+  <use href="#reindeer" x="80"/>
+  <circle cx="79.6" cy="20" r="1.1" fill="#2a1a10"/>
+
+  <!-- sack of presents -->
+  <ellipse cx="177" cy="25" rx="8.5" ry="9.5" fill="#7a5533"/>
+  <rect x="165" y="20" width="8" height="8" rx="1" fill="#2f7a52"/>
+  <path d="M169 20 V28 M165 24 H173" stroke="#f0c05a" stroke-width="1.2"/>
+
+  <!-- Santa -->
+  <circle cx="151" cy="28" r="7.5" fill="#c8323a"/>
+  <circle cx="148" cy="17.5" r="4.6" fill="#f2c9a5"/>
+  <path d="M143.3 18.5 Q143.5 27 148 27 Q152.6 27 152.6 18.5 Q148 21 143.3 18.5 Z" fill="#fbf7ee"/>
+  <path d="M143.4 15 Q147.5 5.5 155 9.5 L152.6 15 Z" fill="#c8323a"/>
+  <rect x="142.6" y="13.8" width="10.6" height="2.6" rx="1.3" fill="#fbf7ee"/>
+  <circle cx="155.4" cy="10" r="1.9" fill="#fbf7ee"/>
+  <path d="M147 27 L137 30.5" stroke="#c8323a" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="135.8" cy="30.8" r="1.8" fill="#1f4d3a"/>
+
+  <!-- sleigh -->
+  <path d="M121 36 Q113 33 116 27 Q118.5 24 121.5 27.5" fill="none" stroke="#b8262f" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M124 32 L184 32 Q188 32 188 37 L188 44 L131 44 Q122 44 120.5 37 Q119.8 32 124 32 Z" fill="#b8262f"/>
+  <path d="M123 38 H187" stroke="#f0c05a" stroke-width="1.2"/>
+  <path d="M132 44 V50 M176 44 V50" stroke="#f0c05a" stroke-width="1.6"/>
+  <path d="M116 45 Q113.5 50.5 120 50.5 L185 50.5 Q193 50.5 193 43.5" fill="none" stroke="#f0c05a" stroke-width="2" stroke-linecap="round"/>
+</svg>
