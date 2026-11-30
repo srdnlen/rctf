@@ -42,6 +42,11 @@ class Settings(BaseSettings):
 
     DOCKER_STOP_TIMEOUT_SECONDS: int = 5
 
+    # Credentials sent only when pulling images from REGISTRY_SERVER
+    REGISTRY_SERVER: str = 'ghcr.io'
+    REGISTRY_USERNAME: str | None = None
+    REGISTRY_PASSWORD: SecretStr | None = None
+
     PRUNNER_INTERVAL_SECONDS: int = 3
 
     @property

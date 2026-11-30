@@ -43,6 +43,14 @@ def _split_image_ref(image: str) -> tuple[str, str | None]:
     return image, None
 
 
+def _registry_auth(image: str) -> dict[str, str] | None:
+    if not config.REGISTRY_USERNAME or not config.REGISTRY_PASSWORD:
+        return None
+    if not image.startswith(f'{config.REGISTRY_SERVER}/'):
+        return None
+    return {'username': config.REGISTRY_USERNAME, 'password': config.REGISTRY_PASSWORD.get_secret_value()}
+
+
 async def _ensure_image(docker: Docker, image: str) -> None:
     try:
         await docker.images.get(image)
@@ -51,12 +59,13 @@ async def _ensure_image(docker: Docker, image: str) -> None:
     else:
         return
 
+    auth = _registry_auth(image)
     if '@' in image:
-        await docker.images.pull(image)
+        await docker.images.pull(image, auth=auth)
         return
 
     name, tag = _split_image_ref(image)
-    await docker.images.pull(name, tag=tag or 'latest')
+    await docker.images.pull(name, tag=tag or 'latest', auth=auth)
 
 
 async def _show_containers(containers: list[DockerContainer]) -> list[dict]:
