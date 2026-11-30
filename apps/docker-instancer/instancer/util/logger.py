@@ -64,8 +64,16 @@ def init_logger() -> None:
 
     logger.remove()
 
-    handler_1: Any = {'sink': sys.stderr, 'level': 'ERROR', 'format': fmt, 'filter': _filter_stderr}
-    handler_2: Any = {'sink': sys.stdout, 'format': fmt, 'filter': _filter_stdout}
+    # diagnose dumps local variable values into tracebacks (secrets included): dev only
+    diagnose = config.DEV_ENV
+    handler_1: Any = {
+        'sink': sys.stderr,
+        'level': 'ERROR',
+        'format': fmt,
+        'filter': _filter_stderr,
+        'diagnose': diagnose,
+    }
+    handler_2: Any = {'sink': sys.stdout, 'format': fmt, 'filter': _filter_stdout, 'diagnose': diagnose}
     logger.configure(
         handlers=[  # type: ignore[invalid-argument-type]
             handler_1,
