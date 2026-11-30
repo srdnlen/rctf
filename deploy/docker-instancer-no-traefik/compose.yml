@@ -1,0 +1,45 @@
+# Same as ../docker-instancer/compose.yml, minus the bundled Traefik:
+# uses the existing Traefik container on the same (rootless) Docker daemon.
+services:
+  cache:
+    image: redis:8.2.6
+    restart: unless-stopped
+    networks:
+      - tiny-network
+    env_file:
+      - .env
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD}']
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --pass ${REDIS_PASSWORD} ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - ./.data/redis:/data
+  tiny-instancer:
+    build:
+      context: ../..
+      dockerfile: deploy/docker-instancer/Dockerfile
+    image: tiny-instancer:latest
+    restart: unless-stopped
+    container_name: tiny-instancer
+    networks:
+      rctf:
+      tiny-network:
+    depends_on:
+      - cache
+    env_file:
+      - .env
+    volumes:
+      - /run/user/1000/docker.sock:/var/run/docker.sock
+    ports:
+      # Exposed to 127.0.0.1 only because rctf will reach it through a tiny-network network
+      # If you're hosting tiny-instancer separately (which you should), expose this globally and make sure to put a firewall
+      - "127.0.0.1:12237:1337"
+
+networks:
+  tiny-network:
+  rctf:
+    name: rctf_network
+    external: true
