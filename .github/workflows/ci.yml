@@ -23,6 +23,7 @@ jobs:
     outputs:
       shared: ${{ steps.filter.outputs.shared }}
       rctf: ${{ steps.filter.outputs.rctf }}
+      docker-instancer: ${{ steps.filter.outputs.docker-instancer }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -46,6 +47,9 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'deploy/rctf/**'
+            docker-instancer:
+              - 'apps/docker-instancer/**'
+              - 'deploy/docker-instancer/Dockerfile'
 
   tests:
     uses: ./.github/workflows/_test.yml
@@ -58,6 +62,7 @@ jobs:
       matrix:
         include:
           - { key: rctf,             suffix: '',                dockerfile: deploy/rctf/Dockerfile }
+          - { key: docker-instancer, suffix: /docker-instancer, dockerfile: deploy/docker-instancer/Dockerfile }
     uses: ./.github/workflows/_docker-build.yml
     with:
       image-name: ${{ github.repository }}${{ matrix.suffix }}
