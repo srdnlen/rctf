@@ -64,7 +64,7 @@ jobs:
       dockerfile: ${{ matrix.dockerfile }}
       platforms-matrix: |
         [
-          {"platform": "linux/amd64", "runner": "self-hosted"},
+          {"platform": "linux/amd64", "runner": "self-hosted"}
         ]
       push: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
       enabled: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || ((github.event_name == 'push' || github.event_name == 'pull_request') && (needs.changes.outputs.shared == 'true' || needs.changes.outputs[matrix.key] == 'true')) }}
