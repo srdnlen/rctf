@@ -5,7 +5,7 @@ Advent of Cyber is an extra event that runs beside the regular jeopardy CTF. It 
 - Players find it at `/advent/calendar`, with its own scoreboard at `/advent/scores`.
 - Solves and scores are separate from jeopardy, and advent results are not part of the CTFtime export.
 - Advent challenges always use decay scoring.
-- A challenge's mode (jeopardy or advent) is chosen when it is created and cannot be changed later.
+- A challenge's mode (jeopardy or advent) can be changed at any time; its solves move to the other scoreboard.
 
 ## Turn it on
 
@@ -23,25 +23,17 @@ Door 1 opens at the first `releaseTime` after `startTime`. The event ends 24 hou
 
 ## Upload challenges with Konata
 
-[Konata](https://github.com/project-sekai-ctf/konata) has no field for the mode or the advent day. A challenge it creates is a jeopardy challenge, and the mode can't be changed afterwards. So reserve each door's ID as an advent challenge first, then let Konata fill it in. Later syncs keep the mode and the day.
+[Konata](https://github.com/project-sekai-ctf/konata) has no field for the mode or the advent day, so every challenge it creates starts as jeopardy. Turn it into an advent door once; later syncs keep the mode and the day.
 
-**1. Pin the challenge ID** in the challenge's `kona.yaml` with `overrideId`:
+**1. Sync as usual:**
 
-```yaml
-challenges:
-  - overrideId: advent-day-01
-    category: web
-    name: Santa's Leaky Sleigh
-    author: elf
-    description: The sleigh's telemetry endpoint leaks more than it should.
-    flags:
-      rctf: srdnlen{ho_ho_ho}
-    scoring:
-      initialValue: 500
-      minimumValue: 100
+```bash
+kona sync advent/day-01
 ```
 
-**2. Reserve the ID as an advent door** (once per challenge). Use the same admin team token as Konata's `rctf.teamToken`:
+**2. Make it a door:** in **Admin → Challenges**, open the challenge, set **Mode** to _Advent of Cyber_, pick the **Advent day** and save.
+
+Until step 2 the challenge is a normal jeopardy challenge. If jeopardy is already running, players can see it there in the meantime. To avoid that, set the mode before the first sync through the API. Pin the ID in `kona.yaml` with `overrideId: advent-day-01`, then reserve it with the admin team token (Konata's `rctf.teamToken`):
 
 ```bash
 RCTF=https://ctf.example.com
@@ -55,17 +47,10 @@ curl -s -X PUT "$RCTF/api/v2/admin/challs/advent-day-01" \
   -d '{"data":{"mode":"advent","adventDay":1,"hidden":true}}'
 ```
 
-**3. Sync as usual:**
-
-```bash
-kona sync advent/day-01
-```
-
 Notes:
 
 - The release time comes from the day. Any `releaseTime` in `kona.yaml` is ignored for advent challenges.
-- Each day can hold only one challenge. To move a door, send the same `PUT` with just `{"data":{"adventDay":N}}`.
-- If Konata synced a challenge before you reserved it, it is now a jeopardy challenge. Delete it, then follow the steps above.
-- Dynamic scoring is rejected for advent challenges.
+- Each day can hold only one challenge.
+- Advent challenges must use decay scoring, so a dynamic-scoring challenge can't become a door.
 
 You can also create advent challenges by hand in **Admin → Challenges**: pick _Advent of Cyber_ as the mode and choose a day.

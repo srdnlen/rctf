@@ -204,7 +204,7 @@ modes:
     releaseTime: '17:00' # doors open daily at 17:00 UTC (18:00 Europe/Rome)
 ```
 
-Jeopardy is always on. Extra events such as Advent of Cyber can be turned on beside it, and each event has its own challenges, challenge page and leaderboard. Events never share solves or scores with jeopardy or with each other. A challenge's mode is chosen when it is created and cannot be changed afterwards. Admins can override every field below from the Settings page.
+Jeopardy is always on. Extra events such as Advent of Cyber can be turned on beside it, and each event has its own challenges, challenge page and leaderboard. Events never share solves or scores with jeopardy or with each other. A challenge's mode can be changed at any time, and its solves move to the other leaderboard. Admins can override every field below from the Settings page.
 
 Advent challenges are assigned to a day from 1 to 25, with at most one challenge per day. The event starts at `<red>modes.advent.startTime</red>`, an absolute timestamp like `<red>startTime</red>`. Door 1 opens at the first `<red>modes.advent.releaseTime</red>` at or after the start, and each following door opens 24 hours after the previous one. The release time is a UTC time of day; the admin Settings page shows and edits it in your local time. The server derives each challenge's release time from its day. Advent challenges always use decay scoring and are not included in the CTFtime export.
 

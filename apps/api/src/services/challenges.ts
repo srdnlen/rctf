@@ -475,16 +475,12 @@ export class ChallengeModeError extends Error {
 const ADVENT_DAY_CONSTRAINT = 'challenges_advent_day_unique'
 
 // Applies mode rules to merged challenge data. Advent release times derive from the day.
+// The mode can change at any time: solves follow the challenge to the other leaderboard.
 const applyModeRules = async (
   db: DatabaseClient,
   id: string,
-  current: Challenge | undefined,
   data: ChallengeData
 ): Promise<void> => {
-  if (current && modeOf(current.data) !== modeOf(data)) {
-    throw new ChallengeModeError('mode cannot change after creation')
-  }
-
   if (modeOf(data) !== CompetitionMode.ADVENT) {
     delete data.adventDay
     return
@@ -613,7 +609,7 @@ export const upsertChallenge = async (
     adminBotConfig,
   }
 
-  await applyModeRules(db, id, current, data)
+  await applyModeRules(db, id, data)
 
   const challenge: Challenge = {
     id,

@@ -296,8 +296,6 @@
   ])
 
   const isAdvent = $derived(form.mode === CompetitionMode.ADVENT)
-  // mode is immutable server-side once the challenge exists
-  const modeLocked = $derived(challengeId !== null)
   const modeLabel = $derived(isAdvent ? 'Advent of Cyber' : 'Jeopardy')
   const modeItems = $derived<MenuItem[]>([
     {
@@ -694,23 +692,8 @@
                 </form-field>
 
                 <form-field>
-                  <field-label>
-                    Mode
-                    {#if modeLocked}<field-hint
-                        >(fixed after creation)</field-hint
-                      >{/if}
-                  </field-label>
-                  {#if modeLocked}
-                    <button type="button" data-field-trigger data-disabled>
-                      {modeLabel}
-                    </button>
-                  {:else}
-                    <FieldSelect
-                      label={modeLabel}
-                      items={modeItems}
-                      {disabled}
-                    />
-                  {/if}
+                  <field-label>Mode</field-label>
+                  <FieldSelect label={modeLabel} items={modeItems} {disabled} />
                 </form-field>
 
                 {#if isAdvent}

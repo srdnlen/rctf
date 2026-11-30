@@ -156,6 +156,32 @@ describe('advent challenge admin rules', () => {
     expect(body.data.releaseTime).toBe(ADVENT_START + 24 * 60 * 60 * 1000)
   })
 
+  test('the mode can change after creation in both directions', async () => {
+    const id = `advent-test-${crypto.randomUUID()}`
+    adventIds.push(id)
+    const { mode: _, adventDay: __, ...jeopardy } = adventChallenge(1, 'f')
+    await expectResponse(
+      await putChallenge(id, jeopardy),
+      GoodChallengeUpdateV2
+    )
+
+    const toAdvent = await expectResponse(
+      await putChallenge(id, { mode: CompetitionMode.ADVENT, adventDay: 3 }),
+      GoodChallengeUpdateV2
+    )
+    expect(toAdvent.data.mode).toBe(CompetitionMode.ADVENT)
+    expect(toAdvent.data.releaseTime).toBe(
+      ADVENT_START + 2 * 24 * 60 * 60 * 1000
+    )
+
+    const back = await expectResponse(
+      await putChallenge(id, { mode: CompetitionMode.JEOPARDY }),
+      GoodChallengeUpdateV2
+    )
+    expect(back.data.mode).toBe(CompetitionMode.JEOPARDY)
+    expect(back.data.adventDay).toBeNull()
+  })
+
   test('derives releaseTime from the advent day', async () => {
     const { res } = await createAdvent(1)
     const body = await expectResponse(res, GoodChallengeUpdateV2)
@@ -173,16 +199,6 @@ describe('advent challenge admin rules', () => {
     adventIds.push(id)
     const { adventDay: _, ...data } = adventChallenge(2, 'flag{x}')
     await expectResponse(await putChallenge(id, data), BadBody)
-  })
-
-  test('rejects changing the mode of an existing challenge', async () => {
-    const jeopardy = await generateChallenge()
-    cleanups.push(jeopardy.cleanup)
-    const res = await putChallenge(jeopardy.challenge.id, {
-      mode: CompetitionMode.ADVENT,
-      adventDay: 24,
-    })
-    await expectResponse(res, BadBody)
   })
 })
 

@@ -112,10 +112,11 @@ export function buildSavePayload(
       hidden: form.hidden,
       releaseTime: form.releaseTime,
       scoring: form.scoring,
+      // always sent: updates merge, so an omitted mode would keep the old one
+      mode: form.mode,
       // advent release times are derived server-side from the day
       ...(form.mode === CompetitionMode.ADVENT
         ? {
-            mode: form.mode,
             adventDay: form.adventDay ?? undefined,
             releaseTime: undefined,
             scoring: { kind: ChallengeScoringKind.DECAY },

@@ -33,6 +33,8 @@ export const scoringConfigChanged = (
   after: ChallengeData
 ): boolean =>
   !before ||
+  // the mode picks the timing window the decay is computed over
+  modeOf(before) !== modeOf(after) ||
   before.points?.min !== after.points?.min ||
   before.points?.max !== after.points?.max ||
   JSON.stringify(before.scoring) !== JSON.stringify(after.scoring)
